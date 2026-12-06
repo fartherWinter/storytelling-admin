@@ -10,8 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 会议系统专用的追踪拦截器
@@ -27,6 +27,7 @@ class ConferenceTracingInterceptor implements HandlerInterceptor {
     @Autowired
     private TracingUtils tracingUtils;
 
+    @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         String requestURI = request.getRequestURI();
 
@@ -60,6 +61,7 @@ class ConferenceTracingInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
                                 Object handler, Exception ex) {
         String requestURI = request.getRequestURI();

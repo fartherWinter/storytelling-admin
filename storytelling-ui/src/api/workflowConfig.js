@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+export { getUserList } from './system'
 
 // ==================== 系统配置相关接口 ====================
 

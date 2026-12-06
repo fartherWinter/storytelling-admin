@@ -37,7 +37,7 @@ public interface InventoryLogMapper extends BaseMapper<InventoryLog> {
             "AND operation_time >= #{startTime} " +
             "</if>" +
             "<if test='endTime != null'>" +
-            "AND operation_time <= #{endTime} " +
+            "AND operation_time &lt;= #{endTime} " +
             "</if>" +
             "ORDER BY operation_time DESC" +
             "</script>")
@@ -60,7 +60,7 @@ public interface InventoryLogMapper extends BaseMapper<InventoryLog> {
             "COUNT(*) as operation_count, " +
             "SUM(ABS(change_quantity)) as total_quantity, " +
             "SUM(CASE WHEN change_quantity > 0 THEN change_quantity ELSE 0 END) as in_quantity, " +
-            "SUM(CASE WHEN change_quantity < 0 THEN ABS(change_quantity) ELSE 0 END) as out_quantity " +
+            "SUM(CASE WHEN change_quantity &lt; 0 THEN ABS(change_quantity) ELSE 0 END) as out_quantity " +
             "FROM erp_inventory_log " +
             "WHERE operation_time BETWEEN #{startTime} AND #{endTime} " +
             "<if test='operationType != null'>" +

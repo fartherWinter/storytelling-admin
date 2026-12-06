@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.mall.MallDeliveryAreaMapper">
 
     <!-- MallDeliveryArea结果映射 -->
-    <resultMap id="MallDeliveryAreaResult" type="com.chennian.storytelling.bean.model.MallDeliveryArea">
+    <resultMap id="MallDeliveryAreaResult" type="com.chennian.storytelling.bean.model.mall.MallDeliveryArea">
         <id property="id" column="id" />
         <result property="areaCode" column="area_code" />
         <result property="areaName" column="area_name" />

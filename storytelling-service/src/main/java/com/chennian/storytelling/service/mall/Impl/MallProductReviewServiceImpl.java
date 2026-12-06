@@ -261,11 +261,19 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
             }
             
             // 记录用户点赞
-            mallProductReviewMapper.insertUserLike(reviewId, userId);
+            if (getById(reviewId) == null) {
+                throw new IllegalArgumentException("Review not found");
+            }
+            if (mallProductReviewMapper.insertUserLike(reviewId, userId) != 1) {
+                return false;
+            }
             
             // 更新点赞数量
             int result = mallProductReviewMapper.updateLikeCount(reviewId, 1);
-            return result > 0;
+            if (result != 1) {
+                throw new IllegalStateException("Review like count update failed");
+            }
+            return true;
         } catch (Exception e) {
             log.error("点赞评价失败, reviewId: {}, userId: {}", reviewId, userId, e);
             throw new RuntimeException("点赞评价失败: " + e.getMessage());
@@ -283,8 +291,14 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
                 throw new IllegalArgumentException("用户ID不能为空");
             }
             
+            if (mallProductReviewMapper.deleteUserLike(reviewId, userId) != 1) {
+                return false;
+            }
             int result = mallProductReviewMapper.updateLikeCount(reviewId, -1);
-            return result > 0;
+            if (result != 1) {
+                throw new IllegalStateException("Review like count update failed");
+            }
+            return true;
         } catch (Exception e) {
             log.error("取消点赞评价失败, reviewId: {}, userId: {}", reviewId, userId, e);
             throw new RuntimeException("取消点赞评价失败: " + e.getMessage());
@@ -462,11 +476,11 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
     @Override
     public IPage<MallProductReview> getReviewsByProductId(Long productId, PageParam<MallProductReview> page, Integer reviewType, Integer hasImage) {
         try {
-            Page<MallProductReview> pageParam = new Page<>(page.getPageNum(), page.getPageSize());
+            Page<MallProductReview> pageParam = new Page<>(page.getCurrent(), page.getSize());
             
             LambdaQueryWrapper<MallProductReview> queryWrapper = new LambdaQueryWrapper<>();
             queryWrapper.eq(MallProductReview::getProductId, productId)
-                    .eq(MallProductReview::getAuditStatus, 1); // 只查询已审核通过的评价
+                    .eq(MallProductReview::getStatus, 1); // 只查询已审核通过的评价
             
             if (reviewType != null) {
                 queryWrapper.eq(MallProductReview::getReviewType, reviewType);
@@ -489,7 +503,7 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
     @Override
     public IPage<MallProductReview> getReviewsByUserId(Long userId, PageParam<MallProductReview> page) {
         try {
-            Page<MallProductReview> pageParam = new Page<>(page.getPageNum(), page.getPageSize());
+            Page<MallProductReview> pageParam = new Page<>(page.getCurrent(), page.getSize());
             
             LambdaQueryWrapper<MallProductReview> queryWrapper = new LambdaQueryWrapper<>();
             queryWrapper.eq(MallProductReview::getUserId, userId)
@@ -666,7 +680,7 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
             
             // 更新评价的商家回复
             review.setMerchantReply(merchantReply);
-            review.setReplyTime(LocalDateTime.now());
+            review.setMerchantReplyTime(LocalDateTime.now());
             
             boolean result = updateById(review);
             if (result) {
@@ -702,11 +716,11 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
     @Override
     public IPage<MallProductReview> getPendingAuditReviews(PageParam<MallProductReview> page) {
         try {
-            Page<MallProductReview> pageParam = new Page<>(page.getPageNum(), page.getPageSize());
+            Page<MallProductReview> pageParam = new Page<>(page.getCurrent(), page.getSize());
             
             // 查询待审核状态的评价（假设审核状态：0-待审核，1-已通过，2-已拒绝）
             LambdaQueryWrapper<MallProductReview> queryWrapper = new LambdaQueryWrapper<>();
-            queryWrapper.eq(MallProductReview::getAuditStatus, 0)
+            queryWrapper.eq(MallProductReview::getStatus, 0)
                     .orderByDesc(MallProductReview::getCreateTime);
             
             return page(pageParam, queryWrapper);

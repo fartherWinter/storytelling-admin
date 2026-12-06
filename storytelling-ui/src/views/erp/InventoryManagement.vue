@@ -721,7 +721,7 @@ const handleCheckSubmit = async () => {
     ElMessage.success('盘点任务创建成功')
     checkDialogVisible.value = false
   } catch (error) {
-    ElMessage.error('盘点任务创建失败')
+    ElMessage.error(error.message || '盘点任务创建失败')
   }
 }
 
@@ -732,7 +732,7 @@ const handleTransferSubmit = async () => {
     ElMessage.success('调拨单创建成功')
     transferDialogVisible.value = false
   } catch (error) {
-    ElMessage.error('调拨单创建失败')
+    ElMessage.error(error.message || '调拨单创建失败')
   }
 }
 

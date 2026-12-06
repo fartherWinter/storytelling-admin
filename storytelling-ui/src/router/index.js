@@ -234,7 +234,7 @@ const routes = [
     ...conferenceRoutes,
 
     // 404页面必须放在最后
-    {path: '/:pathMatch(.*)*', redirect: '/404', hidden: true}
+    {path: '/:pathMatch(.*)*', redirect: '/', meta: { hidden: true }}
 ]
 
 const router = createRouter({

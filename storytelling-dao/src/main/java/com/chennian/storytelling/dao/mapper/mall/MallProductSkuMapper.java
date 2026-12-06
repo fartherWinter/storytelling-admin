@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chennian.storytelling.bean.model.mall.MallProductSku;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -19,6 +20,21 @@ import java.util.Map;
  */
 @Mapper
 public interface MallProductSkuMapper extends BaseMapper<MallProductSku> {
+
+    @Select("SELECT COUNT(*) AS skuCount, COALESCE(SUM(stock), 0) AS totalStock, " +
+            "COALESCE(SUM(CASE WHEN stock <= stock_warning THEN 1 ELSE 0 END), 0) AS warningCount " +
+            "FROM mall_product_sku WHERE product_id = #{productId}")
+    Map<String, Object> selectStockStats(@Param("productId") Long productId);
+
+    @Select("SELECT COUNT(DISTINCT s.order_id) AS orderCount, " +
+            "COALESCE(SUM(s.product_quantity), 0) AS totalQuantity, " +
+            "COALESCE(SUM(s.total_amount), 0) AS totalAmount " +
+            "FROM mall_sub_order s JOIN mall_order o ON o.id = s.order_id " +
+            "WHERE s.product_id = #{productId} AND o.status IN (1,2,3) " +
+            "AND (#{startDate} IS NULL OR s.create_time >= #{startDate}) " +
+            "AND (#{endDate} IS NULL OR s.create_time < DATE_ADD(#{endDate}, INTERVAL 1 DAY))")
+    Map<String, Object> selectProductSkuSalesStats(@Param("productId") Long productId,
+            @Param("startDate") String startDate, @Param("endDate") String endDate);
     
     /**
      * 分页查询SKU列表

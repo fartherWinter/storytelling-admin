@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.MallSubOrderMapper">
 
     <!-- MallSubOrder结果映射 -->
-    <resultMap id="MallSubOrderResult" type="com.chennian.storytelling.bean.model.MallSubOrder">
+    <resultMap id="MallSubOrderResult" type="com.chennian.storytelling.bean.model.mall.MallSubOrder">
         <id property="id" column="id" />
         <result property="orderId" column="order_id" />
         <result property="orderSn" column="order_sn" />

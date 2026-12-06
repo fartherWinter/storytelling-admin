@@ -60,10 +60,7 @@ public class SysDeptController {
     @Operation(summary = "根据部门编号获取详细信息")
     public ServerResponseEntity<SysDept> info(@PathVariable("sysDepId") String sysDepId) {
         // 校验部门是否有数据权限
-        Long currentUserId = Long.valueOf(SecurityUtils.getUser());
-        if (!sysDeptService.checkDeptDataScope(currentUserId, Long.valueOf(sysDepId))) {
-            return ServerResponseEntity.showFailMsg("没有权限访问该部门信息");
-        }
+        sysDeptService.checkDeptDataScope(Long.valueOf(sysDepId));
         return ServerResponseEntity.success(sysDeptService.getById(sysDepId));
     }
 
@@ -78,10 +75,7 @@ public class SysDeptController {
     public ServerResponseEntity<Integer> update(@RequestBody SysDept sysDept) {
         Long deptId = sysDept.getDeptId();
         // 部门校验
-        Long currentUserId = Long.valueOf(SecurityUtils.getUser());
-        if (!sysDeptService.checkDeptDataScope(currentUserId, deptId)) {
-            return ServerResponseEntity.showFailMsg("没有权限修改该部门信息");
-        }
+        sysDeptService.checkDeptDataScope(deptId);
         if (!sysDeptService.checkDeptNameUnique(sysDept)) {
             return ServerResponseEntity.showFailMsg("修改部门'" + sysDept.getDeptName() + "'失败，部门名称已存在");
         } else if (sysDept.getParentId().equals(deptId)) {
@@ -90,7 +84,7 @@ public class SysDeptController {
             return ServerResponseEntity.showFailMsg("该部门包含未停用的子部门！");
         }
         // 增加操作人员选项
-        sysDept.setUpdateBy(SecurityUtils.getUsername());
+        sysDept.setUpdateBy(SecurityUtils.getUserName());
         return ServerResponseEntity.success(sysDeptService.updateDept(sysDept));
     }
 
@@ -104,7 +98,7 @@ public class SysDeptController {
             return ServerResponseEntity.showFailMsg("新增部门'" + sysDept.getDeptName() + "'失败，部门名称已存在");
         }
         // 增加操作人员选项
-        sysDept.setCreateBy(SecurityUtils.getUsername());
+        sysDept.setCreateBy(SecurityUtils.getUserName());
         return ServerResponseEntity.success(sysDeptService.insertDept(sysDept));
     }
 
@@ -121,10 +115,7 @@ public class SysDeptController {
             return ServerResponseEntity.showFailMsg("部门存在用户,不允许删除");
         }
         // 检查数据权限
-        Long currentUserId = Long.valueOf(SecurityUtils.getUser());
-        if (!sysDeptService.checkDeptDataScope(currentUserId, deptId)) {
-            return ServerResponseEntity.showFailMsg("没有权限删除该部门");
-        }
+        sysDeptService.checkDeptDataScope(deptId);
         return ServerResponseEntity.success(sysDeptService.deleteDeptById(deptId));
     }
 

@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.project.ProjectResourceMapper">
 
     <!-- ProjectResource结果映射 -->
-    <resultMap id="ProjectResourceResult" type="com.chennian.storytelling.bean.model.ProjectResource">
+    <resultMap id="ProjectResourceResult" type="com.chennian.storytelling.bean.model.project.ProjectResource">
         <id property="id" column="id" />
         <result property="projectId" column="project_id" />
         <result property="resourceName" column="resource_name" />

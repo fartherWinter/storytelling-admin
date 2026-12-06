@@ -140,7 +140,7 @@ public class ReportServiceImpl implements ReportService {
             // 构建流程变量
             Map<String, Object> variables = new HashMap<>();
             variables.put("reportId", reportDTO.getId());
-            variables.put("reportTitle", reportDTO.getTitle());
+            variables.put("reportTitle", reportDTO.getSummary());
             variables.put("reportType", reportDTO.getType());
             variables.put("submitterId", reportDTO.getUserId());
             variables.put("submitTime", LocalDateTime.now());

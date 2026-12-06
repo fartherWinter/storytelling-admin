@@ -56,7 +56,7 @@ public class SysLoginServiceImpl implements SysLoginService {
         if (StringUtils.isNull(sysUser)) {
             throw new StorytellingBindException("该账号不存在");
         }
-        if (!sysUser.getStatus().equals(UserConstants.NORMAL)) {
+        if (!Integer.valueOf(UserConstants.NORMAL).equals(sysUser.getStatus())) {
             throw new StorytellingBindException("当前账户无效");
         }
         password = SecurityUtils.secureMd5(password+sysUser.getSalt());
@@ -67,6 +67,7 @@ public class SysLoginServiceImpl implements SysLoginService {
         sysUser.setLoginDate(DateUtils.currentTime());
         sysUserMapper.updateById(sysUser);
         StpUtil.login(sysUser.getUserId());
+        StpUtil.getSession().set("userName", sysUser.getUserName());
 
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         long outTime = (long) ArithUtils.add(System.currentTimeMillis(), timeout * 1000);
@@ -93,7 +94,7 @@ public class SysLoginServiceImpl implements SysLoginService {
         if (captcha == null) {
             throw new CaptchaExpireException();
         }
-        if (!code.equalsIgnoreCase(captcha)) {
+        if (code == null || !code.equalsIgnoreCase(captcha)) {
             throw new CaptchaException();
         }
     }

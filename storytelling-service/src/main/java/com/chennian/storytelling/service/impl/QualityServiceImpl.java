@@ -13,13 +13,15 @@ import com.chennian.storytelling.bean.vo.QualityTrendVO;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.dao.quality.*;
 import com.chennian.storytelling.service.QualityService;
-import com.storytelling.common.core.domain.AjaxResult;
+import com.chennian.storytelling.common.response.ServerResponseEntity;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -100,27 +102,27 @@ public class QualityServiceImpl implements QualityService {
     }
     
     @Override
-    public AjaxResult submitInspectionResult(Long inspectionId, Integer result, String reason) {
+    public ServerResponseEntity submitInspectionResult(Long inspectionId, Integer result, String reason) {
         QualityInspection inspection = qualityInspectionMapper.selectById(inspectionId);
         if (inspection == null) {
-            return AjaxResult.error("检验记录不存在");
+            return ServerResponseEntity.showFailMsg("检验记录不存在");
         }
         inspection.setStatus(2); // 设置为检验完成
         inspection.setUpdateTime(LocalDateTime.now());
         qualityInspectionMapper.updateById(inspection);
-        return AjaxResult.success("检验结果提交成功");
+        return ServerResponseEntity.success("检验结果提交成功");
     }
     
     @Override
-    public AjaxResult getInspectionStatistics(String startDate, String endDate, Integer inspectionType) {
+    public ServerResponseEntity getInspectionStatistics(String startDate, String endDate, Integer inspectionType) {
         Map<String, Object> statistics = qualityInspectionMapper.getInspectionStatistics(startDate, endDate, inspectionType);
-        return AjaxResult.success(statistics);
+        return ServerResponseEntity.success(statistics);
     }
     
     @Override
-    public AjaxResult getQualificationRateTrend(String startDate, String endDate, Long productId) {
+    public ServerResponseEntity getQualificationRateTrend(String startDate, String endDate, Long productId) {
         List<Map<String, Object>> trendData = qualityInspectionMapper.getQualificationRateTrend(startDate, endDate, productId != null ? productId.toString() : null);
-        return AjaxResult.success(trendData);
+        return ServerResponseEntity.success(trendData);
     }
     
     // ==================== 质量标准管理 ====================
@@ -175,27 +177,25 @@ public class QualityServiceImpl implements QualityService {
     }
     
     @Override
-    public AjaxResult createStandardVersion(Long standardId, String newVersion) {
+    public ServerResponseEntity createStandardVersion(Long standardId, String newVersion) {
         try {
             QualityStandard standard = qualityStandardMapper.selectById(standardId);
             if (standard == null) {
-                return AjaxResult.error("质量标准不存在");
+                return ServerResponseEntity.showFailMsg("质量标准不存在");
             }
             
             // 创建新版本
             QualityStandard newStandard = new QualityStandard();
-            newStandard.setStandardName(standard.getStandardName());
-            newStandard.setStandardCode(standard.getStandardCode());
+            BeanUtils.copyProperties(standard, newStandard, "id", "createBy", "createTime",
+                    "updateBy", "updateTime", "reviewerId", "reviewerName", "reviewTime");
             newStandard.setVersion(newVersion);
-            newStandard.setStandardContent(standard.getStandardContent());
-            newStandard.setProductId(standard.getProductId());
             newStandard.setStatus(0); // 新版本默认为草稿状态
             newStandard.setCreateTime(LocalDateTime.now());
             
             qualityStandardMapper.insert(newStandard);
-            return AjaxResult.success("标准版本创建成功");
+            return ServerResponseEntity.success("标准版本创建成功");
         } catch (Exception e) {
-            return AjaxResult.error("标准版本创建失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("标准版本创建失败: " + e.getMessage());
         }
     }
     
@@ -269,52 +269,52 @@ public class QualityServiceImpl implements QualityService {
     }
     
     @Override
-    public AjaxResult submitIssueResult(Long issueId, String handleResult, String correctiveAction, String preventiveAction) {
+    public ServerResponseEntity submitIssueResult(Long issueId, String handleResult, String correctiveAction, String preventiveAction) {
         try {
             QualityIssue issue = qualityIssueMapper.selectById(issueId);
             if (issue == null) {
-                return AjaxResult.error("质量问题不存在");
+                return ServerResponseEntity.showFailMsg("质量问题不存在");
             }
             
             // 更新问题处理结果
-            issue.setHandleResult(handleResult);
+            issue.setTreatmentMeasures(handleResult);
             issue.setCorrectiveAction(correctiveAction);
             issue.setPreventiveAction(preventiveAction);
             issue.setStatus(2); // 设置为已处理
             issue.setUpdateTime(LocalDateTime.now());
             
             qualityIssueMapper.updateById(issue);
-            return AjaxResult.success("问题处理结果提交成功");
+            return ServerResponseEntity.success("问题处理结果提交成功");
         } catch (Exception e) {
-            return AjaxResult.error("问题处理结果提交失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("问题处理结果提交失败: " + e.getMessage());
         }
     }
     
     @Override
-    public AjaxResult closeIssue(Long issueId, String closeReason) {
+    public ServerResponseEntity closeIssue(Long issueId, String closeReason) {
         try {
             QualityIssue issue = qualityIssueMapper.selectById(issueId);
             if (issue == null) {
-                return AjaxResult.error("质量问题不存在");
+                return ServerResponseEntity.showFailMsg("质量问题不存在");
             }
             
             // 关闭问题
-            issue.setStatus(3); // 设置为已关闭
-            issue.setCloseReason(closeReason);
-            issue.setCloseTime(LocalDateTime.now());
+            issue.setStatus(4); // 设置为已关闭
+            issue.setRemarks(closeReason);
+            issue.setClosureTime(LocalDateTime.now());
             issue.setUpdateTime(LocalDateTime.now());
             
             qualityIssueMapper.updateById(issue);
-            return AjaxResult.success("问题关闭成功");
+            return ServerResponseEntity.success("问题关闭成功");
         } catch (Exception e) {
-            return AjaxResult.error("问题关闭失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("问题关闭失败: " + e.getMessage());
         }
     }
     
     @Override
-    public AjaxResult getIssueStatistics(String startDate, String endDate, Integer issueType, Integer issueLevel) {
+    public ServerResponseEntity getIssueStatistics(String startDate, String endDate, Integer issueType, Integer issueLevel) {
         Map<String, Object> statistics = qualityIssueMapper.getIssueStatistics(startDate, endDate, issueType, issueLevel);
-        return AjaxResult.success(statistics);
+        return ServerResponseEntity.success(statistics);
     }
     
     // ==================== 质量改进管理 ====================
@@ -388,15 +388,15 @@ public class QualityServiceImpl implements QualityService {
     }
     
     @Override
-    public AjaxResult getImprovementStatistics(String startDate, String endDate, Integer improvementType) {
+    public ServerResponseEntity getImprovementStatistics(String startDate, String endDate, Integer improvementType) {
         Map<String, Object> statistics = qualityImprovementMapper.getImprovementStatistics(startDate, endDate, improvementType);
-        return AjaxResult.success(statistics);
+        return ServerResponseEntity.success(statistics);
     }
     
     // ==================== 质量统计分析 ====================
     
     @Override
-    public AjaxResult getQualityAnalysis(String startDate, String endDate) {
+    public ServerResponseEntity getQualityAnalysis(String startDate, String endDate) {
         try {
             Map<String, Object> analysis = new HashMap<>();
             
@@ -430,19 +430,20 @@ public class QualityServiceImpl implements QualityService {
             analysis.put("completedImprovements", completedImprovements);
             analysis.put("improvementAreas", Arrays.asList("供应商质量", "生产工艺", "检验标准"));
             
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("质量综合分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("质量综合分析失败: " + e.getMessage());
         }
     }
     
     @Override
-    public AjaxResult getSupplierQualityAnalysis(String startDate, String endDate, Long supplierId) {
+    public ServerResponseEntity getSupplierQualityAnalysis(String startDate, String endDate, Long supplierId) {
         try {
             Map<String, Object> analysis = new HashMap<>();
             
             // 获取供应商相关的检验数据
-            Map<String, Object> supplierStats = qualityInspectionMapper.getInspectionStatistics(startDate, endDate, supplierId != null ? supplierId.toString() : null);
+            Map<String, Object> supplierStats = qualityInspectionMapper.getFilteredInspectionStatistics(
+                    startDate, endDate, null, supplierId != null ? supplierId.toString() : null);
             BigDecimal qualificationRate = new BigDecimal(supplierStats.getOrDefault("qualificationRate", "0").toString());
             int totalInspections = Integer.valueOf(supplierStats.getOrDefault("totalInspections", 0).toString());
             
@@ -465,19 +466,20 @@ public class QualityServiceImpl implements QualityService {
             analysis.put("totalInspections", totalInspections);
             analysis.put("analysisDate", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
             
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("供应商质量分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("供应商质量分析失败: " + e.getMessage());
         }
     }
     
     @Override
-    public AjaxResult getProductQualityAnalysis(String startDate, String endDate, Long productId) {
+    public ServerResponseEntity getProductQualityAnalysis(String startDate, String endDate, Long productId) {
         try {
             Map<String, Object> analysis = new HashMap<>();
             
             // 获取产品相关的检验数据
-            Map<String, Object> productStats = qualityInspectionMapper.getInspectionStatistics(startDate, endDate, productId != null ? productId.toString() : null);
+            Map<String, Object> productStats = qualityInspectionMapper.getFilteredInspectionStatistics(
+                    startDate, endDate, productId != null ? productId.toString() : null, null);
             BigDecimal qualificationRate = new BigDecimal(productStats.getOrDefault("qualificationRate", "0").toString());
             int totalInspections = Integer.valueOf(productStats.getOrDefault("totalInspections", 0).toString());
             int unqualifiedCount = Integer.valueOf(productStats.getOrDefault("unqualifiedCount", 0).toString());
@@ -505,14 +507,14 @@ public class QualityServiceImpl implements QualityService {
             analysis.put("totalInspections", totalInspections);
             analysis.put("analysisDate", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
             
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("产品质量分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("产品质量分析失败: " + e.getMessage());
         }
     }
     
     @Override
-    public AjaxResult getQualityCostAnalysis(String startDate, String endDate) {
+    public ServerResponseEntity getQualityCostAnalysis(String startDate, String endDate) {
         try {
             Map<String, Object> analysis = new HashMap<>();
             
@@ -555,9 +557,9 @@ public class QualityServiceImpl implements QualityService {
                 analysis.put("failureRatio", failureRatio);
             }
             
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("质量成本分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("质量成本分析失败: " + e.getMessage());
         }
     }
     

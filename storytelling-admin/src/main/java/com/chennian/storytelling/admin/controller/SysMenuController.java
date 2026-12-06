@@ -82,7 +82,7 @@ public class SysMenuController {
             return ServerResponseEntity.showFailMsg("新增菜单'" + sysMenu.getName() + "'失败，地址必须以http(s)://开头");
         }
         // 写入操作人员
-        sysMenu.setCreateBy(SecurityUtils.getUsername());
+        sysMenu.setCreator(SecurityUtils.getUserName());
         return ServerResponseEntity.success(sysMenuService.insertMenu(sysMenu));
     }
 

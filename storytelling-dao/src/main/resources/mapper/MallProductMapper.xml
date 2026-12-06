@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.MallProductMapper">
 
     <!-- MallProduct结果映射 -->
-    <resultMap id="MallProductResult" type="com.chennian.storytelling.bean.model.MallProduct">
+    <resultMap id="MallProductResult" type="com.chennian.storytelling.bean.model.mall.MallProduct">
         <id property="id" column="id" />
         <result property="productCode" column="product_code" />
         <result property="productName" column="product_name" />

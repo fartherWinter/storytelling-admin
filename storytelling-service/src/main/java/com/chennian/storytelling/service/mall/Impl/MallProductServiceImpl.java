@@ -7,6 +7,8 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.chennian.storytelling.bean.model.mall.MallProduct;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.dao.MallProductMapper;
+import com.chennian.storytelling.dao.mapper.mall.MallProductSkuMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.chennian.storytelling.service.mall.MallProductService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -23,6 +25,40 @@ import java.util.List;
  */
 @Service
 public class MallProductServiceImpl extends ServiceImpl<MallProductMapper, MallProduct> implements MallProductService {
+
+    @Autowired
+    private MallProductSkuMapper skuMapper;
+
+    @Override
+    public IPage<MallProduct> advancedSearchProducts(java.util.Map<String, Object> params, PageParam<MallProduct> page) {
+        java.util.Map<String, Object> filters = params == null ? java.util.Map.of() : params;
+        LambdaQueryWrapper<MallProduct> query = new LambdaQueryWrapper<>();
+        query.eq(MallProduct::getStatus, 1);
+        Object keyword = filters.get("keyword");
+        if (keyword != null && StringUtils.hasText(keyword.toString())) {
+            query.and(q -> q.like(MallProduct::getProductName, keyword)
+                    .or().like(MallProduct::getKeywords, keyword));
+        }
+        query.eq(filters.get("categoryId") != null, MallProduct::getCategoryId, filters.get("categoryId"))
+                .eq(filters.get("brandId") != null, MallProduct::getBrandId, filters.get("brandId"))
+                .ge(filters.get("minPrice") != null, MallProduct::getSalePrice, filters.get("minPrice"))
+                .le(filters.get("maxPrice") != null, MallProduct::getSalePrice, filters.get("maxPrice"))
+                .orderByDesc(MallProduct::getSort, MallProduct::getSales);
+        return page(new Page<>(page.getCurrent(), page.getSize()), query);
+    }
+
+    @Override
+    public List<MallProduct> getPersonalizedRecommendations(Long userId, Integer limit) {
+        return getRecommendedProducts(userId, limit);
+    }
+
+    @Override
+    public java.util.Map<String, Object> getProductOrderStats(Long productId, String startDate, String endDate) {
+        if (productId == null) {
+            throw new IllegalArgumentException("Product id is required");
+        }
+        return skuMapper.selectProductSkuSalesStats(productId, startDate, endDate);
+    }
     
     @Override
     public IPage<MallProduct> findByPage(PageParam<MallProduct> page, MallProduct mallProduct) {

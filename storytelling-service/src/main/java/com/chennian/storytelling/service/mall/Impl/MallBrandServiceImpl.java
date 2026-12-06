@@ -80,23 +80,6 @@ public class MallBrandServiceImpl extends ServiceImpl<MallBrandMapper, MallBrand
     }
     
     @Override
-    public IPage<Object> getProductsByBrand(Long brandId, PageParam<Object> page) {
-        Page<MallProduct> pageInfo = new Page<>(page.getCurrent(), page.getSize());
-        LambdaQueryWrapper<MallProduct> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(MallProduct::getBrandId, brandId)
-                   .eq(MallProduct::getStatus, 1)
-                   .orderByDesc(MallProduct::getCreateTime);
-        
-        IPage<MallProduct> productPage = mallProductMapper.selectPage(pageInfo, queryWrapper);
-        
-        // 转换为Object类型的IPage
-        Page<Object> resultPage = new Page<>(productPage.getCurrent(), productPage.getSize(), productPage.getTotal());
-        resultPage.setRecords((List<Object>) (List<?>) productPage.getRecords());
-        
-        return resultPage;
-    }
-    
-    @Override
     public IPage<MallProduct> getProductsByBrand(Long brandId, PageParam<MallProduct> page) {
         Page<MallProduct> pageInfo = new Page<>(page.getCurrent(), page.getSize());
         LambdaQueryWrapper<MallProduct> queryWrapper = new LambdaQueryWrapper<>();

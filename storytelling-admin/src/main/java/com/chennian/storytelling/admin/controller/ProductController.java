@@ -30,6 +30,25 @@ public class ProductController {
 
     private final ProductService productService;
 
+    @Autowired
+    private com.chennian.storytelling.service.InventoryService inventoryService;
+
+    @PostMapping("/stock/{productId}")
+    public ServerResponseEntity<Integer> adjustStock(@PathVariable Long productId,
+                                                    @RequestBody StockAdjustment adjustment) {
+        if (adjustment.type() == null || adjustment.quantity() == null || adjustment.quantity() <= 0
+                || !List.of("in", "out").contains(adjustment.type())) {
+            return ServerResponseEntity.showFailMsg("Invalid stock adjustment");
+        }
+        int delta = "out".equals(adjustment.type()) ? -adjustment.quantity() : adjustment.quantity();
+        int updated = inventoryService.updateInventoryQuantity(productId, delta);
+        return updated > 0 ? ServerResponseEntity.success(updated)
+                : ServerResponseEntity.showFailMsg("Product not found or insufficient stock");
+    }
+
+    public record StockAdjustment(String type, Integer quantity, String reason) {
+    }
+
     public ProductController(ProductService productService) {
         this.productService = productService;
     }

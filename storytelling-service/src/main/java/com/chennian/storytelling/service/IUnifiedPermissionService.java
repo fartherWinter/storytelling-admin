@@ -184,4 +184,8 @@ public interface IUnifiedPermissionService {
      * @return 是否有权限
      */
     ServerResponseEntity<Boolean> hasWorkflowPermission(Long userId, String processKey, String operation);
+
+    ServerResponseEntity<Object> getPermissionStatistics();
+
+    String exportPermissionConfig();
 }

@@ -113,7 +113,7 @@ class JVMPerformanceMonitor {
     /**
      * 定期收集性能数据
      */
-    @Scheduled(fixedRateString = "#{@jvmConfig.monitoring.collectionInterval}")
+    @Scheduled(fixedRateString = "${jvm.performance.monitoring.collection-interval:30000}")
     public void collectPerformanceData() {
         if (!jvmConfig.getMonitoring().isEnabled()) {
             return;

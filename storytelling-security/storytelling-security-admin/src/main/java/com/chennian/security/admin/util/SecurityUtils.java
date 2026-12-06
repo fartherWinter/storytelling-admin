@@ -1,6 +1,7 @@
 package com.chennian.security.admin.util;
 
 import cn.dev33.satoken.secure.SaSecureUtil;
+import cn.dev33.satoken.stp.StpUtil;
 import com.chennian.storytelling.common.constant.TokenConstants;
 import com.chennian.storytelling.common.enums.ResultCode;
 import com.chennian.storytelling.common.exception.StorytellingBindException;
@@ -123,13 +124,7 @@ public class SecurityUtils {
      * 获取token中的用户信息
      */
     public static Integer getUser() {
-        RedisCache redisCache = SpringContextUtils.getBean("redisCache", RedisCache.class);
-        String token = HttpContextUtils.getHttpServletRequest().getHeader("token");
-        Object userId = redisCache.getCacheObject(TokenConstants.LOGIN_PREFIX + token);
-        if (StringUtils.isNull(userId)) {
-            throw new StorytellingBindException(ResultCode.USER_OVERDUE_CONNECT_ERROR.message(), ResultCode.USER_OVERDUE_CONNECT_ERROR.code());
-        }
-        return (Integer) userId;
+        return Math.toIntExact(getUserId());
     }
 
     /**
@@ -147,22 +142,19 @@ public class SecurityUtils {
      * 获取userId
      */
     public static Long getUserId() {
-        String userId = HttpContextUtils.getHttpServletRequest().getHeader("userId");
-        if (StringUtils.isNull(userId)) {
-            throw new StorytellingBindException(ResultCode.USER_OVERDUE_CONNECT_ERROR.message(), ResultCode.USER_OVERDUE_CONNECT_ERROR.code());
-        }
-        return Long.valueOf(userId);
+        return StpUtil.getLoginIdAsLong();
     }
 
     /**
      * 获取userId
      */
     public static String getUserName() {
-        String userName = HttpContextUtils.getHttpServletRequest().getHeader("userName");
-        if (StringUtils.isNull(userName)) {
+        StpUtil.checkLogin();
+        Object userName = StpUtil.getSession().get("userName");
+        if (userName == null) {
             throw new StorytellingBindException(ResultCode.USER_OVERDUE_CONNECT_ERROR.message(), ResultCode.USER_OVERDUE_CONNECT_ERROR.code());
         }
-        return userName;
+        return userName.toString();
     }
 
     /**

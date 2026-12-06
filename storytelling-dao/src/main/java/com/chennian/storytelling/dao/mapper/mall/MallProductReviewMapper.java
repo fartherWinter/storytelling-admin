@@ -6,6 +6,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chennian.storytelling.bean.model.mall.MallProductReview;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Update;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -19,6 +23,16 @@ import java.util.Map;
  */
 @Mapper
 public interface MallProductReviewMapper extends BaseMapper<MallProductReview> {
+
+    @Select("SELECT COUNT(*) > 0 FROM mall_product_review_like WHERE review_id = #{reviewId} AND user_id = #{userId}")
+    boolean checkUserLiked(@Param("reviewId") Long reviewId, @Param("userId") Long userId);
+
+    @Insert("INSERT IGNORE INTO mall_product_review_like (review_id, user_id, create_time) " +
+            "VALUES (#{reviewId}, #{userId}, NOW())")
+    int insertUserLike(@Param("reviewId") Long reviewId, @Param("userId") Long userId);
+
+    @Delete("DELETE FROM mall_product_review_like WHERE review_id = #{reviewId} AND user_id = #{userId}")
+    int deleteUserLike(@Param("reviewId") Long reviewId, @Param("userId") Long userId);
     
     /**
      * 分页查询评价列表
@@ -82,6 +96,8 @@ public interface MallProductReviewMapper extends BaseMapper<MallProductReview> {
      * @param increment 增量（正数为增加，负数为减少）
      * @return 更新数量
      */
+    @Update("UPDATE mall_product_review SET like_count = GREATEST(COALESCE(like_count, 0) + #{increment}, 0), " +
+            "update_time = NOW() WHERE id = #{reviewId}")
     int updateLikeCount(@Param("reviewId") Long reviewId, @Param("increment") Integer increment);
     
     /**

@@ -22,6 +22,12 @@
   box-sizing: border-box;
 }
 
+@media (max-width: 600px) {
+  .app-main {
+    padding: 8px;
+  }
+}
+
 /* 页面切换动画 */
 .fade-transform-enter-active,
 .fade-transform-leave-active {

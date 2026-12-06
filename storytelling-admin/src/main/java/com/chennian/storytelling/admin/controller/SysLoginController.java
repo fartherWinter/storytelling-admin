@@ -14,6 +14,7 @@ import com.chennian.storytelling.common.response.ServerResponseEntity;
 import com.chennian.storytelling.service.SysLoginService;
 import com.chennian.storytelling.service.SysMenuService;
 import com.chennian.storytelling.service.SysPermissionService;
+import com.chennian.storytelling.service.SysUserService;
 import com.chennian.security.admin.util.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,11 +40,14 @@ public class SysLoginController {
     private final SysPermissionService permissionService;
 
     private final SysLoginService sysLoginService;
+    private final SysUserService sysUserService;
 
-    public SysLoginController(SysMenuService menuService, SysPermissionService permissionService, SysLoginService sysLoginService) {
+    public SysLoginController(SysMenuService menuService, SysPermissionService permissionService, SysLoginService sysLoginService,
+                              SysUserService sysUserService) {
         this.menuService = menuService;
         this.permissionService = permissionService;
         this.sysLoginService = sysLoginService;
+        this.sysUserService = sysUserService;
     }
 
     @PostMapping("/login")
@@ -68,7 +72,12 @@ public class SysLoginController {
     @Operation(summary = "获取当前用户信息")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "获取当前用户信息")
     public ServerResponseEntity<Map<String, Object>> getInfo() {
-        SysUser user = new SysUser();
+        SysUser user = sysUserService.selectUserById(SecurityUtils.getUserId());
+        if (user == null) {
+            return ServerResponseEntity.showFailMsg("当前用户不存在");
+        }
+        user.setPassword(null);
+        user.setSalt(null);
         //获取角色集合
         Set<String> roles = permissionService.getRolePermission(user);
         //获取权限集合

@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.asset.AssetInventoryMapper">
 
     <!-- AssetInventory结果映射 -->
-    <resultMap id="AssetInventoryResult" type="com.chennian.storytelling.bean.model.AssetInventory">
+    <resultMap id="AssetInventoryResult" type="com.chennian.storytelling.bean.model.asset.AssetInventory">
         <id property="id" column="id" />
         <result property="inventoryBatchNo" column="inventory_batch_no" />
         <result property="assetId" column="asset_id" />

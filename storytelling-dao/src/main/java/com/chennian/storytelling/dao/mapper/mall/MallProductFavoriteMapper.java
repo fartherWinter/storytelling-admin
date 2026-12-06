@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.chennian.storytelling.bean.model.mall.MallProductFavorite;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,12 @@ import java.util.Map;
  */
 @Mapper
 public interface MallProductFavoriteMapper extends BaseMapper<MallProductFavorite> {
+
+    @Select("SELECT product_id AS productId, MAX(product_name) AS productName, " +
+            "MAX(product_image) AS productImage, MAX(product_price) AS productPrice, " +
+            "COUNT(*) AS favoriteCount FROM mall_product_favorite " +
+            "GROUP BY product_id ORDER BY favoriteCount DESC")
+    IPage<Map<String, Object>> selectHotFavoriteProductsPage(Page<Map<String, Object>> page);
     
     /**
      * 分页查询收藏列表

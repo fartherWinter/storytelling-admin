@@ -23,7 +23,6 @@
         <result property="updateBy" column="update_by" />
         <result property="updateTime" column="update_time" />
         <result property="customerName" column="customer_name" />
-        <result property="items" column="items" />
     </resultMap>
 
     <!-- findSalesOrdersByProductId -->

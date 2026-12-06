@@ -19,7 +19,6 @@
         <result property="updateBy" column="update_by" />
         <result property="updateTime" column="update_time" />
         <result property="parentName" column="parent_name" />
-        <result property="pageParam" column="page_param" />
     </resultMap>
 
     <sql id="selectSysDeptVo">

@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.workflow.WfSystemConfigMapper">
 
     <!-- WfSystemConfig结果映射 -->
-    <resultMap id="WfSystemConfigResult" type="com.chennian.storytelling.bean.model.WfSystemConfig">
+    <resultMap id="WfSystemConfigResult" type="com.chennian.storytelling.bean.model.workflow.WfSystemConfig">
         <id property="id" column="id" />
         <result property="configKey" column="config_key" />
         <result property="configValue" column="config_value" />

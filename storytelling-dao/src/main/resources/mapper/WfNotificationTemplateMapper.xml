@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.workflow.WfNotificationTemplateMapper">
 
     <!-- WfNotificationTemplate结果映射 -->
-    <resultMap id="WfNotificationTemplateResult" type="com.chennian.storytelling.bean.model.WfNotificationTemplate">
+    <resultMap id="WfNotificationTemplateResult" type="com.chennian.storytelling.bean.model.workflow.WfNotificationTemplate">
         <id property="id" column="id" />
         <result property="name" column="name" />
         <result property="code" column="code" />

@@ -1,6 +1,8 @@
 package com.chennian.storytelling.service.impl;
 
 import com.chennian.storytelling.service.SupplyChainPerformanceService;
+import com.chennian.storytelling.dao.SupplyChainPerformanceMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -15,6 +17,9 @@ import java.util.Map;
 @Service
 public class SupplyChainPerformanceServiceImpl implements SupplyChainPerformanceService {
 
+    @Autowired
+    private SupplyChainPerformanceMapper mapper;
+
     @Override
     public String getOrderFulfillmentRate() {
         try {
@@ -23,11 +28,12 @@ public class SupplyChainPerformanceServiceImpl implements SupplyChainPerformance
             // 示例：计算已完成订单数量除以总订单数量
             
             // 模拟数据库查询逻辑
-            int totalOrders = getTotalOrdersCount();
-            int fulfilledOrders = getFulfilledOrdersCount();
+            Map<String, Object> stats = mapper.selectSalesPerformance();
+            long totalOrders = ((Number) stats.get("totalOrders")).longValue();
+            long fulfilledOrders = ((Number) stats.get("fulfilledOrders")).longValue();
             
             if (totalOrders == 0) {
-                return "0%";
+                return "无数据";
             }
             
             double rate = (double) fulfilledOrders / totalOrders * 100;
@@ -45,15 +51,11 @@ public class SupplyChainPerformanceServiceImpl implements SupplyChainPerformance
             // 示例：计算所有订单的交付时间总和除以订单数量
             
             // 模拟数据库查询逻辑
-            double totalDeliveryDays = getTotalDeliveryDays();
-            int deliveredOrdersCount = getDeliveredOrdersCount();
-            
-            if (deliveredOrdersCount == 0) {
+            java.math.BigDecimal average = mapper.selectAverageDeliveryDays();
+            if (average == null) {
                 return "无数据";
             }
-            
-            double averageDays = totalDeliveryDays / deliveredOrdersCount;
-            return String.format("%.1f天", averageDays);
+            return String.format(java.util.Locale.ROOT, "%.1f天", average);
         } catch (Exception e) {
             // 异常情况下返回默认值
             return "数据获取失败";
@@ -67,11 +69,12 @@ public class SupplyChainPerformanceServiceImpl implements SupplyChainPerformance
             // 示例：计算准时交付的订单数量除以总订单数量
             
             // 模拟数据库查询逻辑
-            int totalSupplierOrders = getTotalSupplierOrdersCount();
-            int onTimeDeliveries = getOnTimeDeliveriesCount();
+            Map<String, Object> stats = mapper.selectSupplierPerformance();
+            long totalSupplierOrders = ((Number) stats.get("deliveredOrders")).longValue();
+            long onTimeDeliveries = ((Number) stats.get("onTimeOrders")).longValue();
             
             if (totalSupplierOrders == 0) {
-                return "0%";
+                return "无数据";
             }
             
             double rate = (double) onTimeDeliveries / totalSupplierOrders * 100;
@@ -84,46 +87,13 @@ public class SupplyChainPerformanceServiceImpl implements SupplyChainPerformance
 
     @Override
     public String getInventoryTurnoverRate() {
-        try {
-            // 实现从数据库获取库存周转率的逻辑
-            // 示例：计算销售成本除以平均库存
-            
-            // 模拟数据库查询逻辑
-            double costOfGoodsSold = getCostOfGoodsSold();
-            double averageInventoryValue = getAverageInventoryValue();
-            
-            if (averageInventoryValue == 0) {
-                return "无库存数据";
-            }
-            
-            double turnoverRate = costOfGoodsSold / averageInventoryValue;
-            return String.format("%.1f次/年", turnoverRate);
-        } catch (Exception e) {
-            // 异常情况下返回默认值
-            return "数据获取失败";
-        }
+        // A stock snapshot cannot provide historical average inventory or COGS.
+        return "未配置历史库存成本数据";
     }
 
     @Override
     public String getSupplyChainCost() {
-        try {
-            // 实现从数据库获取供应链成本的逻辑
-            // 示例：计算供应链总成本除以总收入
-            
-            // 模拟数据库查询逻辑
-            double totalSupplyChainCost = getTotalSupplyChainCost();
-            double totalRevenue = getTotalRevenue();
-            
-            if (totalRevenue == 0) {
-                return "无收入数据";
-            }
-            
-            double costPercentage = (totalSupplyChainCost / totalRevenue) * 100;
-            return String.format("总收入的%.1f%%", costPercentage);
-        } catch (Exception e) {
-            // 异常情况下返回默认值
-            return "数据获取失败";
-        }
+        return "未配置供应链成本核算";
     }
 
     @Override
@@ -140,43 +110,4 @@ public class SupplyChainPerformanceServiceImpl implements SupplyChainPerformance
         return metrics;
     }
     
-    /**
-     * 计算订单履行率
-     */
-    private String calculateOrderFulfillmentRate() {
-        // 这里应该是实际的计算逻辑，暂时返回模拟数据
-        return "92.5%";
-    }
-    
-    /**
-     * 计算平均交付时间
-     */
-    private String calculateAverageDeliveryTime() {
-        // 这里应该是实际的计算逻辑，暂时返回模拟数据
-        return "4.2天";
-    }
-    
-    /**
-     * 计算供应商准时率
-     */
-    private String calculateSupplierOnTimeRate() {
-        // 这里应该是实际的计算逻辑，暂时返回模拟数据
-        return "87.3%";
-    }
-    
-    /**
-     * 计算库存周转率
-     */
-    private String calculateInventoryTurnoverRate() {
-        // 这里应该是实际的计算逻辑，暂时返回模拟数据
-        return "8.5次/年";
-    }
-    
-    /**
-     * 计算供应链成本
-     */
-    private String calculateSupplyChainCost() {
-        // 这里应该是实际的计算逻辑，暂时返回模拟数据
-        return "总收入的12.8%";
-    }
 }

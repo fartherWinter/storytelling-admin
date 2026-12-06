@@ -57,6 +57,20 @@ public interface QualityInspectionMapper extends BaseMapper<QualityInspection> {
                                                @Param("endDate") String endDate, 
                                                @Param("inspectionType") Integer inspectionType);
 
+    @Select("SELECT COUNT(*) AS totalInspections, " +
+            "COALESCE(SUM(qualified_quantity), 0) AS qualifiedCount, " +
+            "COALESCE(SUM(unqualified_quantity), 0) AS unqualifiedCount, " +
+            "COALESCE(ROUND(SUM(qualified_quantity) / NULLIF(SUM(qualified_quantity) + " +
+            "SUM(unqualified_quantity), 0) * 100, 2), 0) AS qualificationRate " +
+            "FROM quality_inspection WHERE del_flag = '0' " +
+            "AND (#{startDate} IS NULL OR create_time >= #{startDate}) " +
+            "AND (#{endDate} IS NULL OR create_time <= #{endDate}) " +
+            "AND (#{productNo} IS NULL OR product_no = #{productNo}) " +
+            "AND (#{supplier} IS NULL OR supplier = #{supplier})")
+    Map<String, Object> getFilteredInspectionStatistics(@Param("startDate") String startDate,
+            @Param("endDate") String endDate, @Param("productNo") String productNo,
+            @Param("supplier") String supplier);
+
     /**
      * 获取合格率趋势
      *

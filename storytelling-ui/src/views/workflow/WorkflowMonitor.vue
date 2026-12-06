@@ -224,18 +224,10 @@ import {
   Refresh 
 } from '@element-plus/icons-vue'
 import { 
-  getWorkflowOverview,
-  getInstanceTableData,
-  getProcessHistory,
-  getDashboardData,
-  getDetailedReport,
-  getProcessPerformance,
-  getProcessInstanceList,
-  getProcessInstanceDetail,
-  deleteProcessInstance,
-  suspendProcessInstance,
-  activateProcessInstance,
-  getProcessDiagram
+  searchProcesses as getProcessInstanceList,
+  getProcessDetail as getProcessInstanceDetail,
+  terminateProcess as deleteProcessInstance,
+  suspendProcess as suspendProcessInstance
 } from '@/api/workflow'
 
 const searchText = ref('')

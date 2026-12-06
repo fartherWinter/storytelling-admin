@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.hrm.HrmEmployeeMapper">
 
     <!-- HrmEmployee结果映射 -->
-    <resultMap id="HrmEmployeeResult" type="com.chennian.storytelling.bean.model.HrmEmployee">
+    <resultMap id="HrmEmployeeResult" type="com.chennian.storytelling.bean.model.hrm.HrmEmployee">
         <result property="id" column="id" />
         <result property="employeeNo" column="employee_no" />
         <result property="name" column="name" />
@@ -26,6 +26,14 @@
         <result property="emergencyContact" column="emergency_contact" />
         <result property="emergencyPhone" column="emergency_phone" />
     </resultMap>
+
+    <sql id="selectHrmEmployeeVo">
+        SELECT id, employee_no, name, gender, birth_date, id_card, phone, email,
+               address, department_id, department_name, position_id, position_name,
+               hire_date, resign_reason, resign_date, employment_type, status,
+               salary, emergency_contact, emergency_phone
+        FROM hrm_employee
+    </sql>
 
     <!-- selectByDepartmentId -->
     <select id="selectByDepartmentId" resultMap="HrmEmployeeResult">

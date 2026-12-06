@@ -47,7 +47,7 @@ public class PerformanceOptimizationController {
         Map<String, Object> report = new HashMap<>();
         
         // 基础性能报告
-        report.put("basic", performanceOptimizer.analyzeAndOptimize());
+        report.put("basic", performanceMonitor.getBasicReport());
         
         // 缓存性能报告
         report.put("cache", cacheOptimizer.analyzeAndOptimize());
@@ -138,7 +138,7 @@ public class PerformanceOptimizationController {
     @PostMapping("/test/benchmark")
     public CompletableFuture<PerformanceTester.BenchmarkResult> executeBenchmark(
             @RequestBody PerformanceTester.BenchmarkConfig config) {
-        return CompletableFuture.supplyAsync(() -> {
+        return CompletableFuture.<PerformanceTester.BenchmarkResult>supplyAsync(() -> {
             try {
                 return performanceTester.executeBenchmark(config);
             } catch (Exception e) {
@@ -153,7 +153,7 @@ public class PerformanceOptimizationController {
     @PostMapping("/test/concurrency")
     public CompletableFuture<PerformanceTester.ConcurrencyTestResult> executeConcurrencyTest(
             @RequestBody PerformanceTester.ConcurrencyTestConfig config) {
-        return CompletableFuture.supplyAsync(() -> {
+        return CompletableFuture.<PerformanceTester.ConcurrencyTestResult>supplyAsync(() -> {
             try {
                 return performanceTester.executeConcurrencyTest(config);
             } catch (Exception e) {
@@ -196,7 +196,7 @@ public class PerformanceOptimizationController {
             @RequestParam boolean hit,
             @RequestParam long accessTime,
             @RequestParam(required = false, defaultValue = "0") int size) {
-        cacheOptimizer.recordCacheAccess(cacheName, key, hit, accessTime, size);
+        cacheOptimizer.recordCacheAccess(cacheName, key, hit, accessTime);
         Map<String, Object> result = new HashMap<>();
         result.put("success", true);
         result.put("message", "缓存访问记录成功");
@@ -212,7 +212,7 @@ public class PerformanceOptimizationController {
             @RequestParam long executionTime,
             @RequestParam int affectedRows,
             @RequestParam(required = false) String error) {
-        databaseOptimizer.recordSqlExecution(sql, executionTime, affectedRows, error);
+        databaseOptimizer.recordSqlExecution(sql, executionTime, error == null, affectedRows);
         Map<String, Object> result = new HashMap<>();
         result.put("success", true);
         result.put("message", "SQL执行记录成功");
@@ -262,19 +262,19 @@ public class PerformanceOptimizationController {
         Map<String, Object> healthScore = new HashMap<>();
         
         // 获取各模块优化报告
-        PerformanceOptimizer.OptimizationReport basicReport = performanceOptimizer.analyzeAndOptimize();
+        PerformanceOptimizer.OptimizationReport basicReport = performanceOptimizer.generateOptimizationReport();
         CachePerformanceOptimizer.CacheOptimizationReport cacheReport = cacheOptimizer.analyzeAndOptimize();
         DatabasePerformanceOptimizer.DatabaseOptimizationReport dbReport = databaseOptimizer.analyzeAndOptimize();
         MessageQueuePerformanceOptimizer.MqOptimizationReport mqReport = mqOptimizer.analyzeAndOptimize();
         
         // 计算各模块评分
-        healthScore.put("basicScore", basicReport.getOverallScore());
+        healthScore.put("basicScore", basicReport.getHealthScore());
         healthScore.put("cacheScore", cacheReport.getOverallScore());
         healthScore.put("databaseScore", dbReport.getOverallScore());
         healthScore.put("mqScore", mqReport.getOverallScore());
         
         // 计算综合评分（加权平均）
-        double overallScore = (basicReport.getOverallScore() * 0.3 +
+        double overallScore = (basicReport.getHealthScore() * 0.3 +
                               cacheReport.getOverallScore() * 0.25 +
                               dbReport.getOverallScore() * 0.25 +
                               mqReport.getOverallScore() * 0.2);
@@ -297,8 +297,8 @@ public class PerformanceOptimizationController {
         // 这里可以从时序数据库或缓存中获取历史数据
         // 暂时返回当前状态
         trend.put("systemMetrics", performanceMonitor.getSystemMetrics());
-        trend.put("cacheMetrics", cacheOptimizer.getStats());
-        trend.put("databaseMetrics", databaseOptimizer.getStats());
+        trend.put("cacheMetrics", cacheOptimizer.getCacheStats());
+        trend.put("databaseMetrics", databaseOptimizer.getSqlStats());
         trend.put("mqMetrics", mqOptimizer.getStats());
         trend.put("timeRange", hours + " hours");
         trend.put("timestamp", System.currentTimeMillis());
@@ -316,7 +316,7 @@ public class PerformanceOptimizationController {
             
             try {
                 // 执行各模块的自动优化
-                PerformanceOptimizer.OptimizationReport basicReport = performanceOptimizer.analyzeAndOptimize();
+                PerformanceOptimizer.OptimizationReport basicReport = performanceOptimizer.generateOptimizationReport();
                 CachePerformanceOptimizer.CacheOptimizationReport cacheReport = cacheOptimizer.analyzeAndOptimize();
                 DatabasePerformanceOptimizer.DatabaseOptimizationReport dbReport = databaseOptimizer.analyzeAndOptimize();
                 MessageQueuePerformanceOptimizer.MqOptimizationReport mqReport = mqOptimizer.analyzeAndOptimize();
@@ -354,7 +354,7 @@ public class PerformanceOptimizationController {
         Map<String, Object> summary = new HashMap<>();
         
         // 获取各模块优化报告
-        PerformanceOptimizer.OptimizationReport basicReport = performanceOptimizer.analyzeAndOptimize();
+        PerformanceOptimizer.OptimizationReport basicReport = performanceOptimizer.generateOptimizationReport();
         CachePerformanceOptimizer.CacheOptimizationReport cacheReport = cacheOptimizer.analyzeAndOptimize();
         DatabasePerformanceOptimizer.DatabaseOptimizationReport dbReport = databaseOptimizer.analyzeAndOptimize();
         MessageQueuePerformanceOptimizer.MqOptimizationReport mqReport = mqOptimizer.analyzeAndOptimize();
@@ -367,7 +367,7 @@ public class PerformanceOptimizationController {
         
         // 统计基础性能建议
         basicReport.getSuggestions().forEach(s -> 
-            priorityCount.merge(s.getPriority(), 1, Integer::sum));
+            priorityCount.merge(s.getPriority().name(), 1, Integer::sum));
         
         // 统计缓存建议
         cacheReport.getSuggestions().forEach(s -> 

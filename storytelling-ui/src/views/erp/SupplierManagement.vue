@@ -436,7 +436,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
   Search, Refresh, Plus, Upload, Download, ArrowDown,
-  OfficeBuilding, CircleCheck, CircleClose, Handshake
+  OfficeBuilding, CircleCheck, CircleClose, Connection as Handshake
 } from '@element-plus/icons-vue'
 import {
   getSupplierList,

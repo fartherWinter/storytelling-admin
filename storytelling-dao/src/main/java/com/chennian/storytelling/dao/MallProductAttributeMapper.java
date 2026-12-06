@@ -74,4 +74,8 @@ public interface MallProductAttributeMapper extends BaseMapper<MallProductAttrib
      * @return 存在数量
      */
     int checkAttributeCodeExists(@Param("attributeCode") String attributeCode, @Param("excludeId") Long excludeId);
+
+    @org.apache.ibatis.annotations.Select(
+            "SELECT COUNT(DISTINCT product_id) FROM mall_product_attribute_value WHERE attribute_id = #{attributeId}")
+    int checkAttributeInUse(@Param("attributeId") Long attributeId);
 }

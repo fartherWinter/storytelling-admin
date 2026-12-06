@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.hrm.HrmAttendanceMapper">
 
     <!-- HrmAttendance结果映射 -->
-    <resultMap id="HrmAttendanceResult" type="com.chennian.storytelling.bean.model.HrmAttendance">
+    <resultMap id="HrmAttendanceResult" type="com.chennian.storytelling.bean.model.hrm.HrmAttendance">
         <result property="id" column="id" />
         <result property="employeeId" column="employee_id" />
         <result property="employeeName" column="employee_name" />

@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.AccountChartMapper">
 
     <!-- AccountChart结果映射 -->
-    <resultMap id="AccountChartResult" type="com.chennian.storytelling.bean.model.AccountChart">
+    <resultMap id="AccountChartResult" type="com.chennian.storytelling.bean.model.finance.AccountChart">
         <id property="accountId" column="account_id" />
         <result property="accountCode" column="account_code" />
         <result property="accountName" column="account_name" />
@@ -17,14 +17,13 @@
         <result property="createTime" column="create_time" />
         <result property="updateBy" column="update_by" />
         <result property="updateTime" column="update_time" />
-        <result property="children" column="children" />
     </resultMap>
 
     <!-- 通用查询语句 -->
     <sql id="selectAccountChartVo">
         SELECT account_id, account_code, account_name, account_type, parent_id, 
                level, balance_direction, status, remark, create_by, create_time, 
-               update_by, update_time, children
+               update_by, update_time
         FROM account_chart
     </sql>
 

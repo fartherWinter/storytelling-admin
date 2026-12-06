@@ -9,6 +9,7 @@ import org.apache.rocketmq.client.exception.MQClientException;
 import org.apache.rocketmq.client.producer.DefaultMQProducer;
 import org.apache.rocketmq.common.message.MessageExt;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @since 2024-01-01
  */
 @Configuration
+@ConditionalOnProperty(prefix = "storytelling.rocketmq", name = "enabled", havingValue = "true")
 public class MessageQueueConfig {
 
     @Value("${rocketmq.name-server:localhost:9876}")
@@ -54,7 +56,7 @@ public class MessageQueueConfig {
     /**
      * RocketMQ生产者配置
      */
-    @Bean
+    @Bean(destroyMethod = "shutdown")
     @Primary
     public DefaultMQProducer defaultMQProducer() throws MQClientException {
         DefaultMQProducer producer = new DefaultMQProducer();
@@ -72,7 +74,7 @@ public class MessageQueueConfig {
     /**
      * 支付相关消息生产者
      */
-    @Bean("paymentProducer")
+    @Bean(value = "paymentProducer", destroyMethod = "shutdown")
     public DefaultMQProducer paymentProducer() throws MQClientException {
         DefaultMQProducer producer = new DefaultMQProducer();
         producer.setProducerGroup("payment_producer_group");
@@ -86,7 +88,7 @@ public class MessageQueueConfig {
     /**
      * 订单相关消息生产者
      */
-    @Bean("orderProducer")
+    @Bean(value = "orderProducer", destroyMethod = "shutdown")
     public DefaultMQProducer orderProducer() throws MQClientException {
         DefaultMQProducer producer = new DefaultMQProducer();
         producer.setProducerGroup("order_producer_group");
@@ -100,7 +102,7 @@ public class MessageQueueConfig {
     /**
      * 用户相关消息生产者
      */
-    @Bean("userProducer")
+    @Bean(value = "userProducer", destroyMethod = "shutdown")
     public DefaultMQProducer userProducer() throws MQClientException {
         DefaultMQProducer producer = new DefaultMQProducer();
         producer.setProducerGroup("user_producer_group");
@@ -114,7 +116,7 @@ public class MessageQueueConfig {
     /**
      * 通用消息消费者
      */
-    @Bean
+    @Bean(destroyMethod = "shutdown")
     public DefaultMQPushConsumer defaultMQPushConsumer() throws MQClientException {
         DefaultMQPushConsumer consumer = new DefaultMQPushConsumer();
         consumer.setConsumerGroup(consumerGroup);

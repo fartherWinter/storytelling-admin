@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.manufacturing.ProductionOrderMapper">
 
     <!-- ProductionOrder结果映射 -->
-    <resultMap id="ProductionOrderResult" type="com.chennian.storytelling.bean.model.ProductionOrder">
+    <resultMap id="ProductionOrderResult" type="com.chennian.storytelling.bean.model.manufacturing.ProductionOrder">
         <id property="orderId" column="order_id" />
         <result property="orderCode" column="order_code" />
         <result property="orderName" column="order_name" />

@@ -1,11 +1,11 @@
 package com.chennian.gateway.config;
 
+import brave.Tracer;
 import brave.Tracing;
 import brave.http.HttpTracing;
 import brave.sampler.Sampler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cloud.sleuth.zipkin2.ZipkinRestTemplateSender;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -67,6 +67,11 @@ public class TracingConfiguration {
                 .spanReporter(spanReporter())
                 .sampler(alwaysSampler())
                 .build();
+    }
+
+    @Bean
+    public Tracer tracer(Tracing tracing) {
+        return tracing.tracer();
     }
     
     /**

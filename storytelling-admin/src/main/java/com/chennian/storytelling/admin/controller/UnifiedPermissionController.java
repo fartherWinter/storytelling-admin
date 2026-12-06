@@ -276,17 +276,6 @@ public class UnifiedPermissionController {
     @PostMapping("/import")
     @PreAuthorize("hasAuthority('system:permission:import')")
     public ServerResponseEntity<Object> importPermissionConfig(@RequestParam("configData") String configData) {
-        // 实现权限配置导入功能
-        try {
-            SysUser sysUser = sysUserService.selectUserById(SecurityUtils.getUserId());
-            boolean result = unifiedPermissionService.importPermissionConfig(configData, sysUser.getUserName());
-            if (result) {
-                return ServerResponseEntity.success("权限配置导入成功");
-            } else {
-                return ServerResponseEntity.showFailMsg("权限配置导入失败");
-            }
-        } catch (Exception e) {
-            return ServerResponseEntity.showFailMsg("权限配置导入失败: " + e.getMessage());
-        }
+        return ServerResponseEntity.showFailMsg("权限配置导入尚未实现，未修改任何数据");
     }
 }

@@ -1,5 +1,6 @@
 package com.chennian.storytelling.admin.config;
 
+import brave.Tracer;
 import brave.Tracing;
 import brave.http.HttpTracing;
 import brave.sampler.Sampler;
@@ -66,6 +67,11 @@ public class TracingConfiguration {
                 .spanReporter(spanReporter())
                 .sampler(alwaysSampler())
                 .build();
+    }
+
+    @Bean
+    public Tracer tracer(Tracing tracing) {
+        return tracing.tracer();
     }
     
     /**

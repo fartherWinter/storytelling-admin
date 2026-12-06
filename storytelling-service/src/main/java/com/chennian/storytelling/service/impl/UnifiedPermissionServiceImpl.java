@@ -317,6 +317,25 @@ public class UnifiedPermissionServiceImpl implements IUnifiedPermissionService {
         return hasPermission(userId, permissionCode);
     }
 
+    @Override
+    public ServerResponseEntity<Object> getPermissionStatistics() {
+        Map<String, Object> statistics = new LinkedHashMap<>();
+        statistics.put("permissionCount", sysPermissionMapper.selectCount(null));
+        statistics.put("roleCount", sysRoleMapper.selectCount(null));
+        statistics.put("rolePermissions", sysRolePermissionMapper.selectRolePermissionStatistics());
+        return ServerResponseEntity.success(statistics);
+    }
+
+    @Override
+    public String exportPermissionConfig() {
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("version", 1);
+        config.put("permissions", sysPermissionMapper.selectPermissionList(null));
+        config.put("roles", sysRoleMapper.selectList(null));
+        config.put("rolePermissions", sysRolePermissionMapper.selectAllRolePermissions());
+        return com.alibaba.fastjson.JSON.toJSONString(config);
+    }
+
     // =====================================================
     // 私有方法
     // =====================================================

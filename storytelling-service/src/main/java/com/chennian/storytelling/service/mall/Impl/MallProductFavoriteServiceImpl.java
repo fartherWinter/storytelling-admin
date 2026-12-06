@@ -1,4 +1,4 @@
-package com.chennian.storytelling.service.mall.impl;
+package com.chennian.storytelling.service.mall.Impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -37,11 +37,94 @@ public class MallProductFavoriteServiceImpl extends ServiceImpl<MallProductFavor
     
     @Autowired
     private MallProductService mallProductService;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean addFavorite(Long userId, Long productId, Long groupId, String remark) {
+        if (!addFavorite(userId, productId, groupId)) {
+            throw new IllegalStateException("Favorite was not created");
+        }
+        if (remark == null) {
+            return true;
+        }
+        return lambdaUpdate().eq(MallProductFavorite::getUserId, userId)
+                .eq(MallProductFavorite::getProductId, productId)
+                .set(MallProductFavorite::getRemark, remark).update();
+    }
+
+    @Override
+    public boolean deleteFavoriteById(Long favoriteId) {
+        return deleteFavorite(favoriteId);
+    }
+
+    @Override
+    public Boolean checkFavorite(Long userId, Long productId) {
+        return isFavorited(userId, productId);
+    }
+
+    @Override
+    public Map<Long, Boolean> batchCheckFavorites(Long userId, List<Long> productIds) {
+        return batchCheckFavorited(userId, productIds);
+    }
+
+    @Override
+    public IPage<MallProductFavorite> getUserFavorites(Long userId, PageParam<MallProductFavorite> page, Long groupId) {
+        return getUserFavorites(userId, groupId, page.getCurrent(), page.getSize());
+    }
+
+    @Override
+    public List<Map<String, Object>> getFavoriteGroups(Long userId) {
+        return getUserFavoriteGroups(userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean updateFavoriteGroup(Long groupId, String groupName) {
+        return updateFavoriteGroup(com.chennian.security.admin.util.SecurityUtils.getUserId(), groupId, groupName);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean deleteFavoriteGroup(Long groupId) {
+        return deleteFavoriteGroup(com.chennian.security.admin.util.SecurityUtils.getUserId(), groupId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean moveToGroup(List<Long> favoriteIds, Long targetGroupId) {
+        return moveFavoritesToGroup(favoriteIds, targetGroupId);
+    }
+
+    @Override
+    public boolean updateFavoriteRemark(Long favoriteId, String remark, Long userId) {
+        if (favoriteId == null || userId == null) {
+            throw new IllegalArgumentException("Favorite id and user id are required");
+        }
+        return lambdaUpdate().eq(MallProductFavorite::getId, favoriteId)
+                .eq(MallProductFavorite::getUserId, userId)
+                .set(MallProductFavorite::getRemark, remark)
+                .set(MallProductFavorite::getUpdateTime, LocalDateTime.now()).update();
+    }
+
+    @Override
+    public Map<String, Object> getFavoriteStats(Long userId) {
+        return getUserFavoriteStats(userId);
+    }
+
+    @Override
+    public IPage<Map<String, Object>> getHotFavoriteProducts(PageParam<Map<String, Object>> page) {
+        return mallProductFavoriteMapper.selectHotFavoriteProductsPage(new Page<>(page.getCurrent(), page.getSize()));
+    }
+
+    @Override
+    public List<Map<String, Object>> exportUserFavorites(Long userId, Long groupId) {
+        return exportFavorites(userId, groupId);
+    }
     
     @Override
     public IPage<MallProductFavorite> findByPage(PageParam<MallProductFavorite> page, MallProductFavorite favorite) {
         try {
-            Page<MallProductFavorite> pageParam = new Page<>(page.getPageNum(), page.getPageSize());
+            Page<MallProductFavorite> pageParam = new Page<>(page.getCurrent(), page.getSize());
             return mallProductFavoriteMapper.selectFavoritePage(pageParam, favorite);
         } catch (Exception e) {
             log.error("分页查询收藏列表失败", e);
@@ -192,7 +275,7 @@ public class MallProductFavoriteServiceImpl extends ServiceImpl<MallProductFavor
     }
     
     @Override
-    public IPage<MallProductFavorite> getUserFavorites(Long userId, Long groupId, Integer pageNum, Integer pageSize) {
+    public IPage<MallProductFavorite> getUserFavorites(Long userId, Long groupId, Long pageNum, Long pageSize) {
         try {
             if (userId == null) {
                 throw new IllegalArgumentException("用户ID不能为空");
@@ -490,7 +573,7 @@ public class MallProductFavoriteServiceImpl extends ServiceImpl<MallProductFavor
                 throw new IllegalArgumentException("用户ID不能为空");
             }
             
-            Page<Map<String, Object>> pageParam = new Page<>(page.getPageNum(), page.getPageSize());
+            Page<Map<String, Object>> pageParam = new Page<>(page.getCurrent(), page.getSize());
             return mallProductFavoriteMapper.selectRecommendationsByFavorites(pageParam, userId);
         } catch (Exception e) {
             log.error("根据收藏获取推荐商品失败, userId: {}", userId, e);
@@ -558,12 +641,16 @@ public class MallProductFavoriteServiceImpl extends ServiceImpl<MallProductFavor
     private String exportToExcel(List<Map<String, Object>> data, String fileName) {
         // 这里应该实现Excel导出逻辑
         // 返回文件下载URL或文件路径
-        return "/exports/" + fileName + ".xlsx";
+        return com.chennian.storytelling.service.util.TabularExport.dataUrl(
+                List.of("favoriteId", "productId", "productName", "productPrice", "groupName", "remark", "createTime"),
+                data, "xlsx");
     }
     
     private String exportToCsv(List<Map<String, Object>> data, String fileName) {
         // 这里应该实现CSV导出逻辑
         // 返回文件下载URL或文件路径
-        return "/exports/" + fileName + ".csv";
+        return com.chennian.storytelling.service.util.TabularExport.dataUrl(
+                List.of("favoriteId", "productId", "productName", "productPrice", "groupName", "remark", "createTime"),
+                data, "csv");
     }
 }

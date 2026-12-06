@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.MallUserMapper">
 
     <!-- MallUser结果映射 -->
-    <resultMap id="MallUserResult" type="com.chennian.storytelling.bean.model.MallUser">
+    <resultMap id="MallUserResult" type="com.chennian.storytelling.bean.model.mall.MallUser">
         <id property="id" column="id" />
         <result property="username" column="username" />
         <result property="password" column="password" />

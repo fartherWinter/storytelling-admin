@@ -145,7 +145,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { 
-  Truck, 
+  Van as Truck,
   CircleCheck, 
   Clock, 
   Warning, 

@@ -471,8 +471,7 @@ public class ProjectController {
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate) {
-        Map<String, Object> result = projectService.getProjectCostAnalysis(projectId, startDate, endDate);
-        return ServerResponseEntity.success(result);
+        return projectService.getProjectCostAnalysis(projectId, startDate, endDate);
     }
 
     /**
@@ -486,7 +485,6 @@ public class ProjectController {
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) Long projectId,
             @RequestParam String reportType) {
-        Map<String, Object> result = projectService.exportProjectReport(startDate, endDate, projectId, reportType);
-        return ServerResponseEntity.success(result);
+        return projectService.exportProjectReport(startDate, endDate, projectId, reportType);
     }
 }

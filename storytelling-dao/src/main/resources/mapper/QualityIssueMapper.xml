@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.quality.QualityIssueMapper">
 
     <!-- QualityIssue结果映射 -->
-    <resultMap id="QualityIssueResult" type="com.chennian.storytelling.bean.model.QualityIssue">
+    <resultMap id="QualityIssueResult" type="com.chennian.storytelling.bean.model.quality.QualityIssue">
         <id property="id" column="id" />
         <result property="issueNo" column="issue_no" />
         <result property="issueTitle" column="issue_title" />

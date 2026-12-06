@@ -2,8 +2,6 @@ package com.chennian.gateway.filter;
 
 import brave.Span;
 import brave.Tracer;
-import brave.http.HttpServerHandler;
-import brave.http.HttpTracing;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -11,11 +9,14 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.cloud.gateway.route.Route;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
+
+import static org.springframework.cloud.gateway.support.ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR;
 
 /**
  * Gateway 链路追踪全局过滤器
@@ -29,9 +30,6 @@ public class TracingGlobalFilter implements GlobalFilter, Ordered {
     
     @Autowired
     private Tracer tracer;
-    
-    @Autowired
-    private HttpTracing httpTracing;
     
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -51,9 +49,9 @@ public class TracingGlobalFilter implements GlobalFilter, Ordered {
                 .start();
         
         // 添加路由信息
-        String routeId = exchange.getAttribute("org.springframework.cloud.gateway.support.ServerWebExchangeUtils.gatewayRoute");
-        if (routeId != null) {
-            span.tag("gateway.route.id", routeId);
+        Route route = exchange.getAttribute(GATEWAY_ROUTE_ATTR);
+        if (route != null) {
+            span.tag("gateway.route.id", route.getId());
         }
         
         // 添加请求头信息
@@ -76,31 +74,27 @@ public class TracingGlobalFilter implements GlobalFilter, Ordered {
                     .doOnSuccess(aVoid -> {
                         // 请求成功
                         long duration = System.currentTimeMillis() - startTime;
-                        span.tag("http.status_code", String.valueOf(response.getStatusCode().value()))
+                        int status = response.getStatusCode() == null ? 200 : response.getStatusCode().value();
+                        span.tag("http.status_code", String.valueOf(status))
                             .tag("duration.ms", String.valueOf(duration));
                         
                         log.info("Gateway Response [{}]: {} - {}ms", 
                                 requestId, response.getStatusCode(), duration);
                         
-                        span.end();
                     })
                     .doOnError(throwable -> {
                         // 请求异常
                         long duration = System.currentTimeMillis() - startTime;
-                        span.tag("error", "true")
-                            .tag("error.message", throwable.getMessage())
+                        span.error(throwable)
                             .tag("duration.ms", String.valueOf(duration));
                         
                         log.error("Gateway Error [{}]: {} - {}ms, error: {}", 
                                 requestId, request.getURI(), duration, throwable.getMessage());
                         
-                        span.end();
                     })
                     .doFinally(signalType -> {
                         // 确保 Span 被关闭
-                        if (!span.isNoop()) {
-                            span.end();
-                        }
+                        span.finish();
                     });
         }
     }

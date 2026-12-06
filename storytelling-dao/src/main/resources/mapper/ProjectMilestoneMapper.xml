@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.project.ProjectMilestoneMapper">
 
     <!-- ProjectMilestone结果映射 -->
-    <resultMap id="ProjectMilestoneResult" type="com.chennian.storytelling.bean.model.ProjectMilestone">
+    <resultMap id="ProjectMilestoneResult" type="com.chennian.storytelling.bean.model.project.ProjectMilestone">
         <id property="id" column="id" />
         <result property="projectId" column="project_id" />
         <result property="milestoneName" column="milestone_name" />

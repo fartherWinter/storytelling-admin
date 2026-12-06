@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.asset.AssetMaintenanceMapper">
 
     <!-- AssetMaintenance结果映射 -->
-    <resultMap id="AssetMaintenanceResult" type="com.chennian.storytelling.bean.model.AssetMaintenance">
+    <resultMap id="AssetMaintenanceResult" type="com.chennian.storytelling.bean.model.asset.AssetMaintenance">
         <id property="id" column="id" />
         <result property="assetId" column="asset_id" />
         <result property="assetNo" column="asset_no" />

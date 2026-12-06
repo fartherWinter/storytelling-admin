@@ -1,5 +1,38 @@
 import request from '@/utils/request'
 
+const REPORT_CENTER = '/report/api'
+
+export function getTemplateById(id) {
+  return request({ url: `${REPORT_CENTER}/templates/${id}`, method: 'get' })
+}
+
+export function createTemplate(data) {
+  return request({ url: `${REPORT_CENTER}/templates`, method: 'post', data })
+}
+
+export function updateTemplate(id, data) {
+  return request({ url: `${REPORT_CENTER}/templates/${id}`, method: 'put', data })
+}
+
+export function generateReport({ templateId, reportName, reportFormat, params }) {
+  return request({
+    url: `${REPORT_CENTER}/reports/generate`, method: 'post',
+    params: { templateId, reportName, reportFormat }, data: params
+  })
+}
+
+export async function downloadReport(id) {
+  const response = await request({
+    url: `${REPORT_CENTER}/reports/${id}/download`, method: 'get', responseType: 'blob'
+  })
+  const url = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `report-${id}`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 // ========================= 报表管理 API =========================
 
 /**

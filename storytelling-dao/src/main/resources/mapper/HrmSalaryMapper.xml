@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.hrm.HrmSalaryMapper">
 
     <!-- HrmSalary结果映射 -->
-    <resultMap id="HrmSalaryResult" type="com.chennian.storytelling.bean.model.HrmSalary">
+    <resultMap id="HrmSalaryResult" type="com.chennian.storytelling.bean.model.hrm.HrmSalary">
         <result property="id" column="id" />
         <result property="employeeId" column="employee_id" />
         <result property="employeeName" column="employee_name" />

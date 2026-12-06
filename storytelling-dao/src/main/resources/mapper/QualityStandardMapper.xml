@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.quality.QualityStandardMapper">
 
     <!-- QualityStandard结果映射 -->
-    <resultMap id="QualityStandardResult" type="com.chennian.storytelling.bean.model.QualityStandard">
+    <resultMap id="QualityStandardResult" type="com.chennian.storytelling.bean.model.quality.QualityStandard">
         <id property="id" column="id" />
         <result property="standardNo" column="standard_no" />
         <result property="standardName" column="standard_name" />

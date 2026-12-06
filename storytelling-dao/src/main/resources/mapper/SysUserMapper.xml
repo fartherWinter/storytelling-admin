@@ -26,11 +26,22 @@
         <result property="updateTime" column="update_time" />
         <result property="remark" column="remark" />
         <result property="deptName" column="dept_name" />
-        <result property="dept" column="dept" />
-        <result property="roles" column="roles" />
         <result property="roleId" column="role_id" />
         <result property="postId" column="post_id" />
         <result property="curAppKey" column="cur_app_key" />
+    </resultMap>
+
+    <resultMap id="SysUserDetails" type="com.chennian.storytelling.bean.model.SysUser" extends="SysUserResult">
+        <association property="dept" javaType="com.chennian.storytelling.bean.model.SysDept" notNullColumn="dept_name">
+            <id property="deptId" column="dept_id"/>
+            <result property="parentId" column="parent_id"/>
+            <result property="deptName" column="dept_name"/>
+            <result property="orderNum" column="order_num"/>
+            <result property="leader" column="leader"/>
+            <result property="status" column="dept_status"/>
+        </association>
+        <collection property="roles" column="user_id"
+                    select="com.chennian.storytelling.dao.SysRoleMapper.selectRolesByUserId"/>
     </resultMap>
 
     <!-- 通用查询结果列 -->
@@ -135,7 +146,7 @@
     </select>
 
     <!-- 通过用户ID查询用户 -->
-    <select id="selectUserById" parameterType="Long" resultMap="SysUserResult">
+    <select id="selectUserById" parameterType="Long" resultMap="SysUserDetails">
         select u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phone_number, u.sex, u.avatar, u.password, u.salt, u.status, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.update_by, u.update_time, u.remark,
         d.dept_id, d.parent_id, d.dept_name, d.order_num, d.leader, d.status as dept_status
         from sys_user u

@@ -1,11 +1,12 @@
 package com.chennian.storytelling.common.sharding;
 
 import org.apache.shardingsphere.driver.api.ShardingSphereDataSourceFactory;
-import org.apache.shardingsphere.infra.config.algorithm.ShardingSphereAlgorithmConfiguration;
+import org.apache.shardingsphere.infra.config.algorithm.AlgorithmConfiguration;
 import org.apache.shardingsphere.sharding.api.config.ShardingRuleConfiguration;
 import org.apache.shardingsphere.sharding.api.config.rule.ShardingTableRuleConfiguration;
 import org.apache.shardingsphere.sharding.api.config.strategy.sharding.StandardShardingStrategyConfiguration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -22,6 +23,7 @@ import java.util.*;
  * @since 2024-01-01
  */
 @Configuration
+@ConditionalOnProperty(name = "storytelling.sharding.enabled", havingValue = "true")
 public class ShardingConfig {
 
     /**
@@ -47,13 +49,13 @@ public class ShardingConfig {
         
         // 配置分片算法
         shardingRuleConfig.getShardingAlgorithms().put("database_inline", 
-            new ShardingSphereAlgorithmConfiguration("INLINE", createDatabaseShardingProps()));
+            new AlgorithmConfiguration("INLINE", createDatabaseShardingProps()));
         shardingRuleConfig.getShardingAlgorithms().put("table_inline", 
-            new ShardingSphereAlgorithmConfiguration("INLINE", createTableShardingProps()));
+            new AlgorithmConfiguration("INLINE", createTableShardingProps()));
         shardingRuleConfig.getShardingAlgorithms().put("user_database_inline", 
-            new ShardingSphereAlgorithmConfiguration("INLINE", createUserDatabaseShardingProps()));
+            new AlgorithmConfiguration("INLINE", createUserDatabaseShardingProps()));
         shardingRuleConfig.getShardingAlgorithms().put("user_table_inline", 
-            new ShardingSphereAlgorithmConfiguration("INLINE", createUserTableShardingProps()));
+            new AlgorithmConfiguration("INLINE", createUserTableShardingProps()));
         
         // 配置默认分库策略
         shardingRuleConfig.setDefaultDatabaseShardingStrategy(

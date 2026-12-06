@@ -228,8 +228,8 @@ const handleGenerateReport = async () => {
       params: paramValues
     })
     
-    if (res.data.code === 200) {
-      const data = res.data.data
+    if (String(res.code) === '200') {
+      const data = res.data
       generatedReportId.value = data.id
       
       // 获取报表数据
@@ -242,7 +242,7 @@ const handleGenerateReport = async () => {
       
       ElMessage.success('报表生成成功')
     } else {
-      ElMessage.error(res.data.msg || '生成报表失败')
+      ElMessage.error(res.msg || '生成报表失败')
     }
   } catch (error) {
     console.error('生成报表出错', error)

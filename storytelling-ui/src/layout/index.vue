@@ -1,9 +1,8 @@
 <template>
   <div class="app-wrapper">
     <!-- 侧边栏 -->
-    <div class="sidebar-container">
+    <div class="sidebar-container" :class="{ 'is-collapse': isCollapse }">
       <div class="logo-container">
-        <img src="@/assets/logo.png" alt="logo" class="logo-img" v-if="false">
         <h1 class="logo-title">ERP系统</h1>
       </div>
       <el-scrollbar>
@@ -33,16 +32,15 @@
       <!-- 顶部导航栏 -->
       <div class="navbar">
         <div class="left-menu">
-          <div class="hamburger-container" @click="toggleSideBar">
-            <i :class="isCollapse ? 'el-icon-s-unfold' : 'el-icon-s-fold'"></i>
-          </div>
+          <button class="hamburger-container" :aria-label="isCollapse ? '展开菜单' : '收起菜单'" @click="toggleSideBar">
+            <el-icon><Expand v-if="isCollapse" /><Fold v-else /></el-icon>
+          </button>
           <breadcrumb />
         </div>
         <div class="right-menu">
           <el-dropdown trigger="click">
             <div class="avatar-wrapper">
-              <img src="@/assets/avatar.jpg" class="user-avatar" v-if="false">
-              <i class="el-icon-user-solid" v-else></i>
+              <el-icon><UserFilled /></el-icon>
               <span class="user-name">{{ userName }}</span>
               <i class="el-icon-caret-bottom"></i>
             </div>
@@ -71,13 +69,14 @@ import request from '@/utils/request'
 import SidebarItem from './components/SidebarItem.vue'
 import Breadcrumb from './components/Breadcrumb.vue'
 import AppMain from './components/AppMain.vue'
+import { Expand, Fold, UserFilled } from '@element-plus/icons-vue'
 
 // 路由信息
 const route = useRoute()
 const router = useRouter()
 
 // 侧边栏折叠状态
-const isCollapse = ref(false)
+const isCollapse = ref(window.matchMedia('(max-width: 600px)').matches)
 
 // 菜单数据
 const menuList = ref([])
@@ -102,15 +101,13 @@ const getMenuList = async () => {
   try {
     loading.value = true
     const response = await request({
-      url: '/sys/menu/list',
+      url: '/sys/login/getRouters',
       method: 'post',
       data: {}
     })
     
     if (response.code === '200') {
       menuList.value = response.data || []
-      // 将菜单数据转换为路由格式
-      convertMenuToRoutes(response.data || [])
     } else {
       ElMessage.error(response.msg || '获取菜单失败')
     }
@@ -122,60 +119,46 @@ const getMenuList = async () => {
   }
 }
 
-// 将菜单数据转换为路由格式
-const convertMenuToRoutes = (menus) => {
-  const convertedRoutes = menus.map(menu => {
-    const route = {
-      path: menu.path || '/',
-      name: menu.componentName || menu.name,
-      component: menu.component,
-      meta: {
-        title: menu.name,
-        icon: menu.icon,
-        hidden: !menu.visible,
-        keepAlive: menu.keepAlive,
-        alwaysShow: menu.alwaysShow
-      },
-      children: menu.children && menu.children.length > 0 ? convertMenuToRoutes(menu.children) : []
-    }
-    return route
-  }).filter(route => !route.meta.hidden && route.meta.title)
-  
-  // 动态添加路由
-  convertedRoutes.forEach(route => {
-    if (!router.hasRoute(route.name)) {
-      router.addRoute(route)
-    }
-  })
-}
-
-// 路由列表 - 现在从菜单数据获取
-const routes = computed(() => {
-  return menuList.value.filter(menu => {
-    return menu.visible && menu.type !== 2 && menu.status === 0 // 过滤隐藏菜单和按钮，只显示启用状态
-  })
-})
+// Use the server's route tree for navigation; view components stay locally registered.
+const routes = computed(() => menuList.value.filter(menu => !menu.hidden))
 
 // 用户信息
-const userName = ref('管理员')
+const userName = ref('')
+const loggingOut = ref(false)
+
+const getUserInfo = async () => {
+  try {
+    const response = await request.post('/sys/login/getInfo')
+    userName.value = response.data.user.nickName || response.data.user.userName
+  } catch {
+    ElMessage.error('获取当前用户失败')
+  }
+}
 
 // 退出登录
-const logout = () => {
-  ElMessageBox.confirm('确定要退出登录吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
+const logout = async () => {
+  if (loggingOut.value) return
+  try {
+    await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    loggingOut.value = true
+    await request.post('/sys/login/logout')
     removeToken()
-    router.push('/login')
-  }).catch(() => {
-    // 用户取消退出
-  })
+    await router.push('/login')
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error('退出失败，请重试')
+  } finally {
+    loggingOut.value = false
+  }
 }
 
 // 组件挂载时获取菜单
 onMounted(() => {
   getMenuList()
+  getUserInfo()
 })
 </script>
 
@@ -188,6 +171,7 @@ onMounted(() => {
 
 .sidebar-container {
   width: 210px;
+  flex-shrink: 0;
   height: 100%;
   background-color: #304156;
   transition: width 0.28s;
@@ -223,6 +207,7 @@ onMounted(() => {
 
 .main-container {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -230,6 +215,7 @@ onMounted(() => {
 
 .navbar {
   height: 60px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -241,12 +227,18 @@ onMounted(() => {
 .left-menu {
   display: flex;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .hamburger-container {
   padding: 0 16px;
   cursor: pointer;
   font-size: 20px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  flex-shrink: 0;
 }
 
 .right-menu {
@@ -270,5 +262,35 @@ onMounted(() => {
 .user-name {
   margin-right: 8px;
   font-size: 14px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .navbar {
+    padding: 0 8px;
+  }
+
+  .user-name {
+    max-width: 90px;
+  }
+
+  .logo-title {
+    font-size: 14px;
+  }
+
+  .logo-container {
+    padding: 0 4px;
+  }
+
+  .hamburger-container {
+    padding: 0 8px;
+  }
+
+  .left-menu :deep(.el-breadcrumb__item:not(:last-child)) {
+    display: none;
+  }
 }
 </style>

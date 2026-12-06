@@ -1,5 +1,23 @@
 import request from '@/utils/request'
 
+export { getUserPage as getUserList, getUserInfo as getUserById, addUser as createUser }
+
+export function updateUserStatus(userId, status) {
+  return changeUserStatus({ userId, status })
+}
+
+export function getPostList(params) {
+  return request({ url: '/sys/sysUser/postTree', method: 'post', params })
+}
+
+export function getRoleList(params) {
+  return request({ url: '/sys/sysUser/roleTree', method: 'post', params })
+}
+
+export function assignUserRoles(userId, roleIds) {
+  return getUserInfo(userId).then(response => updateUser({ ...response.data, roleIds }))
+}
+
 // ========================= 用户管理 API =========================
 
 /**
@@ -9,9 +27,9 @@ import request from '@/utils/request'
  */
 export function getUserPage(params) {
   return request({
-    url: '/system/user/page',
+    url: '/sys/sysUser/page',
     method: 'post',
-    data: params
+    params: { ...params, current: params?.current ?? params?.pageNum ?? params?.page, size: params?.size ?? params?.pageSize }
   })
 }
 
@@ -22,7 +40,7 @@ export function getUserPage(params) {
  */
 export function getUserInfo(userId) {
   return request({
-    url: `/system/user/info/${userId}`,
+    url: `/sys/sysUser/getInfo/${userId}`,
     method: 'post'
   })
 }
@@ -34,7 +52,7 @@ export function getUserInfo(userId) {
  */
 export function addUser(data) {
   return request({
-    url: '/system/user/add',
+    url: '/sys/sysUser/add',
     method: 'post',
     data
   })
@@ -45,9 +63,10 @@ export function addUser(data) {
  * @param {Object} data 用户信息
  * @returns {Promise}
  */
-export function updateUser(data) {
+export function updateUser(idOrData, values) {
+  const data = values ? { ...values, userId: idOrData } : idOrData
   return request({
-    url: '/system/user/update',
+    url: '/sys/sysUser/update',
     method: 'post',
     data
   })
@@ -60,7 +79,7 @@ export function updateUser(data) {
  */
 export function deleteUser(userIds) {
   return request({
-    url: `/system/user/remove/${userIds.join(',')}`,
+    url: `/sys/sysUser/remove/${(Array.isArray(userIds) ? userIds : [userIds]).join(',')}`,
     method: 'post'
   })
 }
@@ -72,7 +91,7 @@ export function deleteUser(userIds) {
  */
 export function changeUserStatus(data) {
   return request({
-    url: '/system/user/changeStatus',
+    url: '/sys/sysUser/changeStatus',
     method: 'post',
     data
   })
@@ -392,8 +411,8 @@ export function deleteDept(deptId) {
  */
 export function getDeptTree() {
   return request({
-    url: '/system/dept/tree',
-    method: 'get'
+    url: '/sys/sysUser/deptTree',
+    method: 'post'
   })
 }
 

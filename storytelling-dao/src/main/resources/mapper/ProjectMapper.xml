@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.project.ProjectMapper">
 
     <!-- Project结果映射 -->
-    <resultMap id="ProjectResult" type="com.chennian.storytelling.bean.model.Project">
+    <resultMap id="ProjectResult" type="com.chennian.storytelling.bean.model.project.Project">
         <id property="id" column="id" />
         <result property="projectNo" column="project_no" />
         <result property="projectName" column="project_name" />
@@ -337,7 +337,7 @@
     </select>
 
     <!-- insertProject -->
-    <insert id="insertProject" parameterType="com.chennian.storytelling.bean.model.Project">
+    <insert id="insertProject" parameterType="com.chennian.storytelling.bean.model.project.Project">
         INSERT INTO project(
             project_no, project_name, description, project_type, status, priority,
             manager_id, manager_name, dept_id, dept_name, planned_start_time, planned_end_time,
@@ -352,7 +352,7 @@
     </insert>
 
     <!-- updateProject -->
-    <update id="updateProject" parameterType="com.chennian.storytelling.bean.model.Project">
+    <update id="updateProject" parameterType="com.chennian.storytelling.bean.model.project.Project">
         UPDATE project
         <set>
             <if test="projectName != null and projectName != ''">project_name = #{projectName},</if>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chennian.storytelling.dao.mapper.mall.MallProductSkuMapper">
+    <select id="selectSkuPage" resultType="com.chennian.storytelling.bean.model.mall.MallProductSku">
+        SELECT * FROM mall_product_sku
+        <where>
+            <if test="sku != null and sku.productId != null">AND product_id = #{sku.productId}</if>
+            <if test="sku != null and sku.skuCode != null and sku.skuCode != ''">AND sku_code = #{sku.skuCode}</if>
+            <if test="sku != null and sku.status != null">AND status = #{sku.status}</if>
+        </where>
+        ORDER BY sort DESC, create_time DESC
+    </select>
+    <select id="selectSkusByProductId" resultType="com.chennian.storytelling.bean.model.mall.MallProductSku">
+        SELECT * FROM mall_product_sku WHERE product_id = #{productId} ORDER BY sort DESC, id
+    </select>
+    <select id="selectEnabledSkusByProductId" resultType="com.chennian.storytelling.bean.model.mall.MallProductSku">
+        SELECT * FROM mall_product_sku WHERE product_id = #{productId} AND status = 1 ORDER BY sort DESC, id
+    </select>
+    <select id="selectSkuByCode" resultType="com.chennian.storytelling.bean.model.mall.MallProductSku">
+        SELECT * FROM mall_product_sku WHERE sku_code = #{skuCode}
+    </select>
+    <update id="batchUpdateSkuStatus">
+        UPDATE mall_product_sku SET status = #{status}, update_time = NOW() WHERE id IN
+        <foreach collection="skuIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+    <update id="updateSkuStock">
+        UPDATE mall_product_sku SET stock = #{stock}, update_time = NOW() WHERE id = #{skuId}
+    </update>
+    <update id="batchUpdateSkuStock">
+        UPDATE mall_product_sku SET stock = CASE id
+        <foreach collection="stockUpdates" item="item">WHEN #{item.skuId} THEN #{item.stock}</foreach>
+        END, update_time = NOW() WHERE id IN
+        <foreach collection="stockUpdates" item="item" open="(" separator="," close=")">#{item.skuId}</foreach>
+    </update>
+    <update id="updateSkuPrice">
+        UPDATE mall_product_sku SET sale_price = #{salePrice}, update_time = NOW() WHERE id = #{skuId}
+    </update>
+    <update id="batchUpdateSkuPrice">
+        UPDATE mall_product_sku SET sale_price = CASE id
+        <foreach collection="priceUpdates" item="item">WHEN #{item.skuId} THEN #{item.salePrice}</foreach>
+        END, update_time = NOW() WHERE id IN
+        <foreach collection="priceUpdates" item="item" open="(" separator="," close=")">#{item.skuId}</foreach>
+    </update>
+    <select id="selectStockWarningSku" resultType="com.chennian.storytelling.bean.model.mall.MallProductSku">
+        SELECT * FROM mall_product_sku WHERE stock &lt;= stock_warning ORDER BY stock ASC
+    </select>
+    <select id="selectSkuSalesStats" resultType="map">
+        SELECT COUNT(DISTINCT s.order_id) AS orderCount,
+               COALESCE(SUM(s.product_quantity), 0) AS totalQuantity,
+               COALESCE(SUM(s.total_amount), 0) AS totalAmount
+        FROM mall_sub_order s JOIN mall_order o ON o.id = s.order_id
+        WHERE s.product_sku_id = #{skuId} AND o.status IN (1,2,3)
+    </select>
+    <select id="selectDefaultSkuByProductId" resultType="com.chennian.storytelling.bean.model.mall.MallProductSku">
+        SELECT * FROM mall_product_sku WHERE product_id = #{productId} AND is_default = 1 LIMIT 1
+    </select>
+    <update id="clearDefaultSkuByProductId">
+        UPDATE mall_product_sku SET is_default = 0 WHERE product_id = #{productId}
+    </update>
+    <update id="setDefaultSku">
+        UPDATE mall_product_sku SET is_default = 1, update_time = NOW() WHERE id = #{skuId}
+    </update>
+    <delete id="deleteSkusByProductId">
+        DELETE FROM mall_product_sku WHERE product_id = #{productId}
+    </delete>
+</mapper>

@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.MallCouponMapper">
 
     <!-- MallCoupon结果映射 -->
-    <resultMap id="MallCouponResult" type="com.chennian.storytelling.bean.model.MallCoupon">
+    <resultMap id="MallCouponResult" type="com.chennian.storytelling.bean.model.mall.MallCoupon">
         <id property="id" column="id" />
         <result property="name" column="name" />
         <result property="description" column="description" />

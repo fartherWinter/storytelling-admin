@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.manufacturing.BomTemplateMapper">
 
     <!-- BomTemplate结果映射 -->
-    <resultMap id="BomTemplateResult" type="com.chennian.storytelling.bean.model.BomTemplate">
+    <resultMap id="BomTemplateResult" type="com.chennian.storytelling.bean.model.manufacturing.BomTemplate">
         <id property="bomId" column="bom_id" />
         <result property="bomCode" column="bom_code" />
         <result property="bomName" column="bom_name" />

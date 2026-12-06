@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.quality.QualityImprovementMapper">
 
     <!-- QualityImprovement结果映射 -->
-    <resultMap id="QualityImprovementResult" type="com.chennian.storytelling.bean.model.QualityImprovement">
+    <resultMap id="QualityImprovementResult" type="com.chennian.storytelling.bean.model.quality.QualityImprovement">
         <id property="id" column="id" />
         <result property="improvementNo" column="improvement_no" />
         <result property="projectName" column="project_name" />

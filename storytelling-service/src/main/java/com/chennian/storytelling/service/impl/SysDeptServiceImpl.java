@@ -3,6 +3,7 @@ package com.chennian.storytelling.service.impl;
 import cn.hutool.core.convert.Convert;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.chennian.security.admin.util.SecurityUtils;
 import com.chennian.storytelling.bean.TreeSelect;
 import com.chennian.storytelling.bean.model.SysDept;
 import com.chennian.storytelling.bean.model.SysUser;
@@ -195,7 +196,10 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept>
 
     @Override
     public void checkDeptDataScope(Long deptId) {
-
+        // No row-level policy is implemented yet; do not silently grant access.
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId())) {
+            throw new ServiceException("部门数据权限策略尚未配置，仅管理员可操作");
+        }
     }
 
     /**

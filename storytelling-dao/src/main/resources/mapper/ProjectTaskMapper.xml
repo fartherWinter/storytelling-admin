@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.project.ProjectTaskMapper">
 
     <!-- ProjectTask结果映射 -->
-    <resultMap id="ProjectTaskResult" type="com.chennian.storytelling.bean.model.ProjectTask">
+    <resultMap id="ProjectTaskResult" type="com.chennian.storytelling.bean.model.project.ProjectTask">
         <id property="id" column="id" />
         <result property="projectId" column="project_id" />
         <result property="taskNo" column="task_no" />

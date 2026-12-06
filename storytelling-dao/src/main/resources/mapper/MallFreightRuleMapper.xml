@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.mall.MallFreightRuleMapper">
 
     <!-- MallFreightRule结果映射 -->
-    <resultMap id="MallFreightRuleResult" type="com.chennian.storytelling.bean.model.MallFreightRule">
+    <resultMap id="MallFreightRuleResult" type="com.chennian.storytelling.bean.model.mall.MallFreightRule">
         <id property="id" column="id" />
         <result property="ruleName" column="rule_name" />
         <result property="ruleCode" column="rule_code" />

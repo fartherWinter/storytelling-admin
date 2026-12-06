@@ -17,7 +17,6 @@
         <result property="updateBy" column="update_by" />
         <result property="updateTime" column="update_time" />
         <result property="remark" column="remark" />
-        <result property="children" column="children" />
         <result property="parentName" column="parent_name" />
         <result property="level" column="level" />
         <result property="icon" column="icon" />

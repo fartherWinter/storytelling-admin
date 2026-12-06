@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.quality.QualityInspectionMapper">
 
     <!-- QualityInspection结果映射 -->
-    <resultMap id="QualityInspectionResult" type="com.chennian.storytelling.bean.model.QualityInspection">
+    <resultMap id="QualityInspectionResult" type="com.chennian.storytelling.bean.model.quality.QualityInspection">
         <id property="id" column="id" />
         <result property="inspectionNo" column="inspection_no" />
         <result property="inspectionName" column="inspection_name" />

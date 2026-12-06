@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.MallSearchRecordsMapper">
 
     <!-- MallSearchRecords结果映射 -->
-    <resultMap id="MallSearchRecordsResult" type="com.chennian.storytelling.bean.model.MallSearchRecords">
+    <resultMap id="MallSearchRecordsResult" type="com.chennian.storytelling.bean.model.mall.MallSearchRecords">
         <id property="id" column="id" />
         <result property="mobile" column="mobile" />
         <result property="content" column="content" />

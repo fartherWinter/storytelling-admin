@@ -5,7 +5,6 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 
 import java.util.Arrays;
 
@@ -24,7 +23,6 @@ public class WorkflowCacheConfig {
      * 配置所有工作流相关的缓存区域
      */
     @Bean("workflowCacheManager")
-    @Primary
     public CacheManager workflowCacheManager() {
         ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager();
         

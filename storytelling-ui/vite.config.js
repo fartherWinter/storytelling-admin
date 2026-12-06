@@ -1,9 +1,9 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: '/',
   plugins: [vue()],
   optimizeDeps: {
@@ -17,6 +17,16 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
+      '/api/report/api': {
+        target: loadEnv(mode, process.cwd(), '').VITE_REPORT_PROXY_TARGET || 'http://127.0.0.1:8084',
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/api/, '')
+      },
+      '/api': {
+        target: loadEnv(mode, process.cwd(), '').VITE_API_PROXY_TARGET || 'http://127.0.0.1:8085',
+        changeOrigin: true,
+        rewrite: path => path.replace(/^\/api/, '')
+      },
       '/admin': {
         target: 'http://localhost:8080',
         changeOrigin: true
@@ -36,4 +46,4 @@ export default defineConfig({
       }
     }
   }
-})
+}))

@@ -1,6 +1,7 @@
 package com.chennian.storytelling.common.cache;
 
 import org.springframework.cache.CacheManager;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
@@ -84,8 +85,8 @@ public class CacheConfig {
      */
     @Bean("multiLevelCacheManager")
     public MultiLevelCacheManager multiLevelCacheManager(
-            CacheManager localCacheManager,
-            CacheManager redisCacheManager) {
+            @Qualifier("localCacheManager") CacheManager localCacheManager,
+            @Qualifier("redisCacheManager") CacheManager redisCacheManager) {
         return new MultiLevelCacheManager(localCacheManager, redisCacheManager);
     }
 }

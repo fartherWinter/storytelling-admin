@@ -3,6 +3,38 @@ import request from '@/utils/request'
 // API基础路径
 const API_BASE = '/sys/v1/workflow'
 
+export { getTaskList, getTaskStats, getProcessDefinitionList } from './workflowConfig'
+
+export function processTask({ taskId, result, comment, formData, nextAssignee }) {
+  const action = result === 'reject' ? 'reject' : 'approve'
+  return request({
+    url: `${API_BASE}/tasks/${taskId}/${action}`, method: 'post',
+    params: { comment }, data: { ...(formData || {}), ...(nextAssignee ? { nextAssignee } : {}) }
+  })
+}
+
+export async function getTaskFormData(taskId) {
+  const response = await request({ url: `/sys/workflow/tasks/${taskId}`, method: 'get' })
+  return { ...response, data: { ...response.data, formData: response.data.formData || {}, formFields: response.data.formFields || [] } }
+}
+
+export function batchAssignTasks(taskIds, assignee) {
+  return Promise.reject(new Error('当前后端批量分配尚未实现，请逐条分配任务'))
+}
+
+// Flowable suspends process instances, not individual tasks.
+export function suspendTask() {
+  return Promise.reject(new Error('当前后端不支持单独挂起任务，请使用流程实例挂起'))
+}
+
+export function resumeTask() {
+  return Promise.reject(new Error('当前后端不支持单独恢复任务，请使用流程实例恢复'))
+}
+
+export function batchSuspendTasks() {
+  return Promise.reject(new Error('当前后端不支持批量挂起任务'))
+}
+
 // 管理员工作流相关接口
 
 /**

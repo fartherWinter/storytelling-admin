@@ -76,7 +76,6 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      */
     @Override
     public SysUser selectUserById(Long userId) {
-        SysUser user = sysUserMapper.selectUserById(userId);
         return sysUserMapper.selectUserById(userId);
     }
 
@@ -158,13 +157,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      */
     @Override
     public void checkUserDataScope(Long userId) {
-        if (!SysUser.isAdmin(1L)) {
-            SysUser user = new SysUser();
-            user.setUserId(userId);
-            List<SysUser> users = SpringUtils.getAopProxy(this).selectUserList(user);
-            if (StringUtils.isEmpty(users)) {
-                throw new ServiceException("没有权限访问用户数据！");
-            }
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId())) {
+            throw new ServiceException("用户数据权限策略尚未配置，仅管理员可操作");
         }
     }
 

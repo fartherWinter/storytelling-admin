@@ -9,14 +9,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -31,14 +27,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
-import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.*;
 
 /**
  * ConferenceController 测试类
  * 完善测试覆盖率，包括正常流程、异常场景、边界条件和并发测试
  */
 @ExtendWith(MockitoExtension.class)
-@SpringJUnitConfig
 class ConferenceControllerTest {
 
     private MockMvc mockMvc;
@@ -54,8 +48,9 @@ class ConferenceControllerTest {
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
+        // Standalone controller tests do not create a security filter chain.
+        // Authorization must be covered by a separate context integration test.
         mockMvc = MockMvcBuilders.standaloneSetup(conferenceController)
-                .apply(SecurityMockMvcConfigurers.springSecurity())
                 .build();
     }
     

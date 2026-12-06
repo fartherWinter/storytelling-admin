@@ -1,4 +1,4 @@
-package com.chennian.storytelling.service.mall.impl;
+package com.chennian.storytelling.service.mall.Impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -31,11 +31,208 @@ public class MallProductSkuServiceImpl extends ServiceImpl<MallProductSkuMapper,
     
     @Autowired
     private MallProductSkuMapper mallProductSkuMapper;
+
+    @Override
+    public IPage<MallProductSku> getSkuPage(PageParam<MallProductSku> page, MallProductSku sku) {
+        return findByPage(page, sku);
+    }
+
+    @Override
+    public MallProductSku getBySkuCode(String skuCode) {
+        return getSkuByCode(skuCode);
+    }
+
+    @Override
+    public boolean updateStock(Long skuId, Integer stock) {
+        return updateSkuStock(skuId, stock);
+    }
+
+    @Override
+    public boolean updateSkuStatus(Long skuId, Integer status, String username) {
+        return lambdaUpdate().eq(MallProductSku::getId, skuId)
+                .set(MallProductSku::getStatus, status).set(MallProductSku::getUpdateBy, username)
+                .set(MallProductSku::getUpdateTime, LocalDateTime.now()).update();
+    }
+
+    @Override
+    public boolean batchUpdateSkuStatus(List<Long> skuIds, Integer status, String username) {
+        if (skuIds == null || skuIds.isEmpty() || status == null || (status != 0 && status != 1)) {
+            throw new IllegalArgumentException("Invalid SKU ids or status");
+        }
+        return lambdaUpdate().in(MallProductSku::getId, skuIds)
+                .set(MallProductSku::getStatus, status).set(MallProductSku::getUpdateBy, username)
+                .set(MallProductSku::getUpdateTime, LocalDateTime.now()).update();
+    }
+
+    @Override
+    public boolean updateSkuStock(Long skuId, Integer quantity, String operationType, String remark, String username) {
+        if (skuId == null || quantity == null || quantity < 0 || operationType == null) {
+            throw new IllegalArgumentException("Invalid stock operation");
+        }
+        var update = lambdaUpdate().eq(MallProductSku::getId, skuId)
+                .set(MallProductSku::getUpdateBy, username)
+                .set(MallProductSku::getUpdateTime, LocalDateTime.now());
+        if (remark != null) {
+            update.set(MallProductSku::getRemark, remark);
+        }
+        switch (operationType.toLowerCase(Locale.ROOT)) {
+            case "in", "increase", "add" -> update.setSql("stock = stock + {0}", quantity);
+            case "out", "decrease", "subtract" -> update.ge(MallProductSku::getStock, quantity)
+                    .setSql("stock = stock - {0}", quantity);
+            case "set", "adjust" -> update.set(MallProductSku::getStock, quantity);
+            default -> throw new IllegalArgumentException("Unsupported stock operation: " + operationType);
+        }
+        return update.update();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean batchUpdateSkuStock(List<Map<String, Object>> updates, String username) {
+        if (updates == null || updates.isEmpty()) {
+            throw new IllegalArgumentException("Stock updates are required");
+        }
+        for (Map<String, Object> update : updates) {
+            Long id = Long.valueOf(update.get("skuId").toString());
+            Object quantity = update.containsKey("stockQuantity") ? update.get("stockQuantity") : update.get("stock");
+            if (!updateSkuStock(id, Integer.valueOf(quantity.toString()),
+                    Objects.toString(update.get("operationType"), "set"),
+                    (String) update.get("remark"), username)) {
+                throw new IllegalStateException("SKU missing or insufficient stock: " + id);
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean updateSkuPrice(Long skuId, BigDecimal marketPrice, BigDecimal salePrice,
+                                  BigDecimal costPrice, String username) {
+        if (skuId == null || (marketPrice == null && salePrice == null && costPrice == null)) {
+            throw new IllegalArgumentException("SKU and at least one price are required");
+        }
+        var update = lambdaUpdate().eq(MallProductSku::getId, skuId)
+                .set(MallProductSku::getUpdateBy, username)
+                .set(MallProductSku::getUpdateTime, LocalDateTime.now());
+        BigDecimal[] prices = {marketPrice, salePrice, costPrice};
+        for (BigDecimal price : prices) {
+            if (price != null && price.signum() < 0) {
+                throw new IllegalArgumentException("Prices cannot be negative");
+            }
+        }
+        update.set(marketPrice != null, MallProductSku::getMarketPrice, marketPrice)
+                .set(salePrice != null, MallProductSku::getSalePrice, salePrice)
+                .set(costPrice != null, MallProductSku::getCostPrice, costPrice);
+        return update.update();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean batchUpdateSkuPrice(List<Map<String, Object>> updates, String username) {
+        if (updates == null || updates.isEmpty()) {
+            throw new IllegalArgumentException("Price updates are required");
+        }
+        for (Map<String, Object> update : updates) {
+            Long id = Long.valueOf(update.get("skuId").toString());
+            if (!updateSkuPrice(id, decimal(update.get("marketPrice")), decimal(update.get("salePrice")),
+                    decimal(update.get("costPrice")), username)) {
+                throw new IllegalStateException("SKU not found: " + id);
+            }
+        }
+        return true;
+    }
+
+    private BigDecimal decimal(Object value) {
+        return value == null ? null : new BigDecimal(value.toString());
+    }
+
+    @Override
+    public IPage<MallProductSku> getStockAlertSkus(PageParam<MallProductSku> page) {
+        return page(new Page<>(page.getCurrent(), page.getSize()),
+                new QueryWrapper<MallProductSku>().apply("stock <= stock_warning").orderByAsc("stock"));
+    }
+
+    @Override
+    public Map<String, Object> getSkuSalesStats(Long productId, String startDate, String endDate) {
+        return mallProductSkuMapper.selectProductSkuSalesStats(productId, startDate, endDate);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean setDefaultSku(Long skuId, String username) {
+        MallProductSku sku = getById(skuId);
+        if (sku == null) {
+            throw new IllegalArgumentException("SKU not found");
+        }
+        return setDefaultSku(sku.getProductId(), skuId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean copySkuConfig(Long sourceProductId, Long targetProductId, String username) {
+        return copySkuConfig(sourceProductId, targetProductId);
+    }
+
+    @Override
+    public Map<String, Object> getSkuStockStats(Long productId) {
+        return mallProductSkuMapper.selectStockStats(productId);
+    }
+
+    @Override
+    public String generateSkuCode(Long productId, String specAttributes) {
+        if (productId == null) {
+            throw new IllegalArgumentException("Product id is required");
+        }
+        return "SKU" + productId + "-" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    @Override
+    public boolean checkSkuCodeExists(String skuCode, Long excludeSkuId) {
+        return lambdaQuery().eq(MallProductSku::getSkuCode, skuCode)
+                .ne(excludeSkuId != null, MallProductSku::getId, excludeSkuId).count() > 0;
+    }
+
+    @Override
+    public Map<String, BigDecimal> getSkuPriceRange(Long productId) {
+        List<BigDecimal> prices = getSkusByProductId(productId).stream()
+                .map(MallProductSku::getSalePrice).filter(Objects::nonNull).toList();
+        Map<String, BigDecimal> range = new HashMap<>();
+        range.put("minPrice", prices.stream().min(BigDecimal::compareTo).orElse(null));
+        range.put("maxPrice", prices.stream().max(BigDecimal::compareTo).orElse(null));
+        return range;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean importSkus(List<MallProductSku> skus, String username) {
+        if (skus == null || skus.isEmpty() || skus.size() > 10000) {
+            throw new IllegalArgumentException("Import requires 1 to 10000 SKUs");
+        }
+        for (MallProductSku sku : skus) {
+            sku.setId(null);
+            sku.setCreateBy(username);
+            sku.setUpdateBy(username);
+            if (!createSku(sku)) {
+                throw new IllegalStateException("SKU import failed");
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public String exportSkus(Long productId, List<Long> skuIds) {
+        if (productId == null && (skuIds == null || skuIds.isEmpty())) {
+            throw new IllegalArgumentException("Product id or SKU ids are required");
+        }
+        List<Map<String, Object>> rows = listMaps(new QueryWrapper<MallProductSku>()
+                .eq(productId != null, "product_id", productId)
+                .in(skuIds != null && !skuIds.isEmpty(), "id", skuIds).last("LIMIT 10001"));
+        return com.chennian.storytelling.service.util.TabularExport.dataUrl(
+                List.of("id", "product_id", "sku_code", "sku_name", "sale_price", "stock"), rows, "csv");
+    }
     
     @Override
     public IPage<MallProductSku> findByPage(PageParam<MallProductSku> page, MallProductSku sku) {
         try {
-            Page<MallProductSku> pageParam = new Page<>(page.getPageNum(), page.getPageSize());
+            Page<MallProductSku> pageParam = new Page<>(page.getCurrent(), page.getSize());
             return mallProductSkuMapper.selectSkuPage(pageParam, sku);
         } catch (Exception e) {
             log.error("分页查询SKU列表失败", e);
@@ -332,6 +529,10 @@ public class MallProductSkuServiceImpl extends ServiceImpl<MallProductSkuMapper,
             if (skuId == null) {
                 throw new IllegalArgumentException("SKU ID不能为空");
             }
+            MallProductSku sku = getById(skuId);
+            if (sku == null || !productId.equals(sku.getProductId())) {
+                throw new IllegalArgumentException("SKU does not belong to product");
+            }
             
             // 先清除该商品的所有默认SKU标记
             mallProductSkuMapper.clearDefaultSkuByProductId(productId);
@@ -354,6 +555,9 @@ public class MallProductSkuServiceImpl extends ServiceImpl<MallProductSkuMapper,
             }
             if (targetProductId == null) {
                 throw new IllegalArgumentException("目标商品ID不能为空");
+            }
+            if (sourceProductId.equals(targetProductId)) {
+                throw new IllegalArgumentException("Source and target products must differ");
             }
             
             // 获取源商品的SKU配置

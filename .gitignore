@@ -20,6 +20,8 @@ node_modules
 *.iml
 *.ipr
 *.sql
+!sql/mall_review_like.sql
+!dev/database/*.sql
 
 ### NetBeans ###
 /nbproject/private/
@@ -41,3 +43,6 @@ build/
 **/*-secrets.*
 **/*.key
 **/*.pem
+
+### Local development runtime and credentials ###
+.local/

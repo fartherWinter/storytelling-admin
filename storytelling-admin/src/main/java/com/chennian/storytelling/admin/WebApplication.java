@@ -18,7 +18,10 @@ import org.springframework.context.annotation.FilterType;
 @ComponentScan(basePackages = "com.chennian.storytelling",
         excludeFilters = @ComponentScan.Filter(
                 type = FilterType.ASSIGNABLE_TYPE,
-                classes = {WxPayConfig.class}
+                classes = {WxPayConfig.class,
+                        com.chennian.storytelling.service.mall.Impl.MallWxPayServiceImpl.class,
+                        com.chennian.storytelling.service.config.WebSocketConfig.class,
+                        com.chennian.storytelling.admin.config.TracingConfig.class}
         )
 )
 @EnableDiscoveryClient

@@ -1,0 +1,73 @@
+# 服务层配置文件
+server:
+  port: 8085
+  servlet:
+    context-path: /service
+
+spring:
+  application:
+    name: storytelling-service
+  profiles:
+    active: dev
+
+# DeepSeek API配置
+deepseek:
+  api:
+    # DeepSeek API密钥（请替换为您的实际API密钥）
+    key: ${DEEPSEEK_API_KEY:}
+    # API接口地址
+    url: ${DEEPSEEK_API_URL:https://api.deepseek.com/v1/chat/completions}
+    # 使用的模型
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+    # 温度参数（0-1，控制回复的随机性）
+    temperature: ${DEEPSEEK_TEMPERATURE:0.7}
+    # 最大令牌数
+    max-tokens: ${DEEPSEEK_MAX_TOKENS:1000}
+    # 请求超时时间（毫秒）
+    timeout: ${DEEPSEEK_TIMEOUT:30000}
+
+# 日志配置
+logging:
+  level:
+    com.chennian.storytelling.service.ai: INFO
+    com.chennian.storytelling.service.mall: INFO
+  pattern:
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n'
+
+---
+# 开发环境配置
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+deepseek:
+  api:
+    # 开发环境可以使用测试密钥
+    key: ${DEEPSEEK_API_KEY:sk-test-key}
+
+logging:
+  level:
+    root: INFO
+    com.chennian.storytelling: DEBUG
+
+---
+# 生产环境配置
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+deepseek:
+  api:
+    # 生产环境必须配置真实的API密钥
+    key: ${DEEPSEEK_API_KEY:}
+    # 生产环境可以调整参数
+    temperature: 0.6
+    max-tokens: 800
+    timeout: 20000
+
+logging:
+  level:
+    root: WARN
+    com.chennian.storytelling.service: INFO

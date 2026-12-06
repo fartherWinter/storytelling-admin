@@ -120,7 +120,8 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
      */
     @Override
     public List<Inventory> selectWarningInventory() {
-        return inventoryMapper.selectWarningInventory();
+        return inventoryMapper.selectList(new LambdaQueryWrapper<Inventory>()
+                .in(Inventory::getStatus, "1", "2").orderByAsc(Inventory::getQuantity));
     }
     
     /**
@@ -167,7 +168,7 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
      */
     @Override
     public List<Inventory> selectInventoryHistory(Long productId) {
-        return inventoryMapper.selectInventoryHistory(productId);
+        return inventoryMapper.selectInventoryHistory(new Page<>(1, -1), productId, null, null).getRecords();
     }
     
     /**

@@ -79,7 +79,7 @@
         circle
         @click="toggleVideo"
       >
-        <el-icon><VideoCamera v-if="videoEnabled" /><VideoCameraSlash v-else /></el-icon>
+        <el-icon><VideoCamera v-if="videoEnabled" /><Hide v-else /></el-icon>
       </el-button>
       <el-button 
         type="primary"
@@ -103,7 +103,7 @@
 import { ref, onMounted, onBeforeUnmount, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Microphone, Mute, VideoCamera, VideoCameraSlash, Monitor, SwitchButton } from '@element-plus/icons-vue'
+import { Microphone, Mute, VideoCamera, Hide, Monitor, SwitchButton } from '@element-plus/icons-vue'
 import { useConferenceStore } from '@/stores/conference'
 
 export default {
@@ -112,7 +112,7 @@ export default {
     Microphone,
     Mute,
     VideoCamera,
-    VideoCameraSlash,
+    Hide,
     Monitor,
     SwitchButton
   },

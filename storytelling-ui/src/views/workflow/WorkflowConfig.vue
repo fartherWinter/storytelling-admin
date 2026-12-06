@@ -537,8 +537,8 @@ import {
   getRoleList as apiGetRoleList,
   saveRole as apiSaveRole,
   deleteRole as apiDeleteRole,
-  getRolePermissions as apiGetRolePermissions,
-  saveRolePermissions as apiSaveRolePermissions,
+  getPermissionsByRoleId as apiGetRolePermissions,
+  assignPermissionsToRole as apiSaveRolePermissions,
   getCategoryTree as apiGetCategoryTree,
   saveCategory as apiSaveCategory,
   deleteCategory as apiDeleteCategory,
@@ -878,10 +878,7 @@ const saveRolePermissions = async () => {
     const halfCheckedKeys = permissionTreeRef.value.getHalfCheckedKeys()
     const permissionIds = [...checkedKeys, ...halfCheckedKeys]
     
-    await apiSaveRolePermissions({
-      roleId: currentRole.value.id,
-      permissionIds
-    })
+    await apiSaveRolePermissions(currentRole.value.id, permissionIds)
     
     ElMessage.success('权限分配成功')
     showPermissionAssignDialog.value = false

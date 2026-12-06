@@ -8,7 +8,7 @@ import com.chennian.storytelling.bean.model.quality.QualityStandard;
 import com.chennian.storytelling.bean.vo.QualityStatisticsVO;
 import com.chennian.storytelling.bean.vo.QualityTrendVO;
 import com.chennian.storytelling.common.utils.PageParam;
-import com.storytelling.common.core.domain.AjaxResult;
+import com.chennian.storytelling.common.response.ServerResponseEntity;
 
 import java.util.List;
 import java.util.Map;
@@ -51,17 +51,17 @@ public interface QualityService {
     /**
      * 提交检验结果
      */
-    AjaxResult submitInspectionResult(Long inspectionId, Integer result, String reason);
+    ServerResponseEntity submitInspectionResult(Long inspectionId, Integer result, String reason);
     
     /**
      * 检验统计分析
      */
-    AjaxResult getInspectionStatistics(String startDate, String endDate, Integer inspectionType);
+    ServerResponseEntity getInspectionStatistics(String startDate, String endDate, Integer inspectionType);
     
     /**
      * 合格率趋势分析
      */
-    AjaxResult getQualificationRateTrend(String startDate, String endDate, Long productId);
+    ServerResponseEntity getQualificationRateTrend(String startDate, String endDate, Long productId);
     
     // ==================== 质量标准管理 ====================
     
@@ -93,7 +93,7 @@ public interface QualityService {
     /**
      * 标准版本管理
      */
-    AjaxResult createStandardVersion(Long standardId, String newVersion);
+    ServerResponseEntity createStandardVersion(Long standardId, String newVersion);
     
     /**
      * 根据产品ID查询质量标准
@@ -135,17 +135,17 @@ public interface QualityService {
     /**
      * 问题处理结果提交
      */
-    AjaxResult submitIssueResult(Long issueId, String handleResult, String correctiveAction, String preventiveAction);
+    ServerResponseEntity submitIssueResult(Long issueId, String handleResult, String correctiveAction, String preventiveAction);
     
     /**
      * 问题关闭
      */
-    AjaxResult closeIssue(Long issueId, String closeReason);
+    ServerResponseEntity closeIssue(Long issueId, String closeReason);
     
     /**
      * 质量问题统计
      */
-    AjaxResult getIssueStatistics(String startDate, String endDate, Integer issueType, Integer issueLevel);
+    ServerResponseEntity getIssueStatistics(String startDate, String endDate, Integer issueType, Integer issueLevel);
     
     // ==================== 质量改进管理 ====================
     
@@ -187,29 +187,29 @@ public interface QualityService {
     /**
      * 改进项目统计
      */
-    AjaxResult getImprovementStatistics(String startDate, String endDate, Integer improvementType);
+    ServerResponseEntity getImprovementStatistics(String startDate, String endDate, Integer improvementType);
     
     // ==================== 质量统计分析 ====================
     
     /**
      * 质量综合分析
      */
-    AjaxResult getQualityAnalysis(String startDate, String endDate);
+    ServerResponseEntity getQualityAnalysis(String startDate, String endDate);
     
     /**
      * 供应商质量分析
      */
-    AjaxResult getSupplierQualityAnalysis(String startDate, String endDate, Long supplierId);
+    ServerResponseEntity getSupplierQualityAnalysis(String startDate, String endDate, Long supplierId);
     
     /**
      * 产品质量分析
      */
-    AjaxResult getProductQualityAnalysis(String startDate, String endDate, Long productId);
+    ServerResponseEntity getProductQualityAnalysis(String startDate, String endDate, Long productId);
     
     /**
      * 质量成本分析
      */
-    AjaxResult getQualityCostAnalysis(String startDate, String endDate);
+    ServerResponseEntity getQualityCostAnalysis(String startDate, String endDate);
     
     /**
      * 质量趋势分析

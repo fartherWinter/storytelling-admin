@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS erp_customer (
+    customer_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    customer_code VARCHAR(64) NOT NULL,
+    customer_name VARCHAR(200) NOT NULL,
+    contact_person VARCHAR(100),
+    contact_phone VARCHAR(30),
+    email VARCHAR(100),
+    address VARCHAR(500),
+    customer_type VARCHAR(10),
+    level INT,
+    credit_limit BIGINT,
+    customer_level VARCHAR(10),
+    status INT NOT NULL DEFAULT 1,
+    remark VARCHAR(500),
+    create_by VARCHAR(64),
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by VARCHAR(64),
+    update_time DATETIME,
+    UNIQUE KEY uk_erp_customer_code (customer_code)
+) ENGINE=InnoDB;

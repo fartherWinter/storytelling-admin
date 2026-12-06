@@ -339,8 +339,8 @@ onMounted(async () => {
 const loadTemplateData = async (id) => {
   try {
     const res = await getTemplateById(id)
-    if (res.data.code === 200) {
-      const data = res.data.data
+    if (String(res.code) === '200') {
+      const data = res.data
       Object.assign(templateForm, data)
       
       // 解析各配置项
@@ -460,11 +460,11 @@ const saveTemplate = async () => {
           res = await createTemplate(saveData)
         }
         
-        if (res.data.code === 200) {
+        if (String(res.code) === '200') {
           ElMessage.success(isEdit.value ? '更新成功' : '创建成功')
           router.push('/report/templates')
         } else {
-          ElMessage.error(res.data.msg || '保存失败')
+          ElMessage.error(res.msg || '保存失败')
         }
       } catch (error) {
         console.error('保存模板出错', error)

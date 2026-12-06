@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.mall.DeliveryMethodMapper">
 
     <!-- DeliveryMethod结果映射 -->
-    <resultMap id="DeliveryMethodResult" type="com.chennian.storytelling.bean.model.DeliveryMethod">
+    <resultMap id="DeliveryMethodResult" type="com.chennian.storytelling.bean.model.mall.DeliveryMethod">
         <id property="id" column="id" />
         <result property="name" column="name" />
         <result property="code" column="code" />

@@ -4,7 +4,7 @@ import { getToken, removeToken } from '@/utils/auth'
 
 // 创建axios实例
 const service = axios.create({
-  baseURL: 'http://localhost:8100', // url基础地址
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 10000, // 请求超时时间
 })
 
@@ -24,11 +24,6 @@ service.interceptors.request.use(
   error => {
     // 对请求错误做些什么
     console.error(error)
-    // Token过期处理（401状态码）
-  if (error.response.status === 401) {
-    localStorage.removeItem('token')
-    router.push('/login')
-  }
     return Promise.reject(error)
   }
 )
@@ -44,7 +39,7 @@ service.interceptors.response.use(
     }
     
     // 如果返回的状态码不是200，说明接口有问题，需要提示
-    if (res.code !== '200') {
+    if (String(res.code) !== '200') {
       ElMessage({
         message: res.msg || '系统错误',
         type: 'error',
@@ -53,7 +48,7 @@ service.interceptors.response.use(
       
       // sa-token特定状态码处理
       // 401: 未登录; 402: token无效; 403: 没有权限
-      if (res.code === 401 || res.code === 402) {
+      if (['401', '402', 'A00004'].includes(String(res.code))) {
         // 重新登录
         ElMessageBox.confirm('您已被登出，请重新登录', '确认登出', {
           confirmButtonText: '重新登录',
@@ -64,8 +59,9 @@ service.interceptors.response.use(
           // store.dispatch('user/resetToken').then(() => {
           //   location.reload()
           // })
-          location.reload()
-        })
+          removeToken()
+          location.hash = '#/login'
+        }).catch(() => {})
       }
       return Promise.reject(new Error(res.msg || '系统错误'))
     } else {
@@ -86,8 +82,8 @@ service.interceptors.response.use(
         }).then(() => {
           // 清除token并跳转到登录页
           removeToken()
-          location.href = '/login'
-        })
+          location.hash = '#/login'
+        }).catch(() => {})
       } else {
         ElMessage({
           message: error.message || '请求失败',

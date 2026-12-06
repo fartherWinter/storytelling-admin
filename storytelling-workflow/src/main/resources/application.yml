@@ -1,0 +1,237 @@
+server:
+  port: 8083
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: storytelling-workflow
+  profiles:
+    active: dev
+  
+  # 数据源配置
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/storytelling_workflow?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+    username: root
+    password: 123456
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      auto-commit: true
+      idle-timeout: 30000
+      pool-name: WorkflowHikariCP
+      max-lifetime: 1800000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+  
+  # JPA配置
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+        format_sql: true
+  
+  # Redis配置
+  redis:
+    host: localhost
+    port: 6379
+    password: 
+    database: 2
+    timeout: 10000ms
+    lettuce:
+      pool:
+        max-active: 8
+        max-wait: -1ms
+        max-idle: 8
+        min-idle: 0
+  
+  # Nacos配置
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        namespace: dev
+        group: DEFAULT_GROUP
+      config:
+        server-addr: localhost:8848
+        namespace: dev
+        group: DEFAULT_GROUP
+        file-extension: yml
+        shared-configs:
+          - data-id: common-config.yml
+            group: DEFAULT_GROUP
+            refresh: true
+
+# Flowable工作流配置
+flowable:
+  # 数据库配置
+  database-schema-update: true
+  db-history-used: true
+  history-level: full
+  
+  # 流程引擎配置
+  process:
+    definition-cache-limit: 10000
+    enable-safe-xml: true
+  
+  # 异步执行器配置
+  async:
+    executor:
+      activate: true
+      core-pool-size: 2
+      max-pool-size: 10
+      keep-alive-time: 5000
+  
+  # 邮件配置
+  mail:
+    server:
+      host: smtp.qq.com
+      port: 587
+      username: your-email@qq.com
+      password: your-password
+      use-ssl: true
+      use-tls: true
+  
+  # REST API配置
+  rest:
+    app:
+      authentication-mode: verify-privilege
+  
+  # UI配置
+  modeler:
+    app:
+      deployment-api-url: http://localhost:8083/workflow
+  
+  # 表单配置
+  form:
+    field-validation-enabled: true
+
+# MyBatis Plus配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+    call-setters-on-nulls: true
+    jdbc-type-for-null: 'null'
+  global-config:
+    db-config:
+      id-type: ASSIGN_ID
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  mapper-locations: classpath*:mapper/**/*.xml
+
+# 监控配置
+management:
+  endpoints:
+    web:
+      exposure:
+        include: '*'
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# 日志配置
+logging:
+  level:
+    com.chennian.storytelling.workflow: DEBUG
+    org.flowable: INFO
+    org.springframework.security: DEBUG
+  pattern:
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n'
+    file: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n'
+  file:
+    name: logs/workflow.log
+    max-size: 100MB
+    max-history: 30
+
+# Swagger配置
+springfox:
+  documentation:
+    swagger-ui:
+      enabled: true
+    swagger:
+      v2:
+        path: /api-docs
+
+# 自定义配置
+workflow:
+  # 流程图配置
+  diagram:
+    font-name: "宋体"
+    activity-font-name: "宋体"
+    label-font-name: "宋体"
+    annotation-font-name: "宋体"
+  
+  # 任务配置
+  task:
+    # 任务超时时间(分钟)
+    timeout: 1440
+    # 任务提醒时间(分钟)
+    reminder: 60
+  
+  # 流程配置
+  process:
+    # 流程实例最大数量
+    max-instances: 1000
+    # 流程定义缓存大小
+    definition-cache-size: 100
+  
+  # 表单配置
+  form:
+    # 表单数据保存天数
+    data-retention-days: 365
+    # 表单模板缓存大小
+    template-cache-size: 50
+
+---
+# 开发环境配置
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: jdbc:mysql://localhost:3306/storytelling_workflow_dev?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+
+logging:
+  level:
+    root: INFO
+    com.chennian.storytelling.workflow: DEBUG
+
+---
+# 测试环境配置
+spring:
+  config:
+    activate:
+      on-profile: test
+  datasource:
+    url: jdbc:mysql://test-db:3306/storytelling_workflow_test?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+
+logging:
+  level:
+    root: WARN
+    com.chennian.storytelling.workflow: INFO
+
+---
+# 生产环境配置
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: jdbc:mysql://prod-db:3306/storytelling_workflow?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+
+logging:
+  level:
+    root: WARN
+    com.chennian.storytelling.workflow: INFO
+  file:
+    name: /var/log/storytelling/workflow.log

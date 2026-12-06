@@ -36,6 +36,10 @@ public class PerformanceTester {
      * @return 测试结果
      */
     public StressTestResult executeStressTest(String testName, Runnable task, StressTestConfig config) {
+        if (config.getConcurrentUsers() < 1 || config.getConcurrentUsers() > 100
+                || config.getDurationSeconds() < 1 || config.getDurationSeconds() > 60) {
+            throw new IllegalArgumentException("Users must be 1-100 and duration must be 1-60 seconds");
+        }
         logger.info("Starting stress test: {}", testName);
         
         ExecutorService executor = Executors.newFixedThreadPool(config.getConcurrentUsers());
@@ -141,6 +145,9 @@ public class PerformanceTester {
      * @return 基准测试结果
      */
     public BenchmarkResult executeBenchmark(String testName, Runnable task, int iterations) {
+        if (iterations < 1 || iterations > 10000) {
+            throw new IllegalArgumentException("Iterations must be 1-10000");
+        }
         logger.info("Starting benchmark test: {} with {} iterations", testName, iterations);
         
         List<Long> executionTimes = new ArrayList<>();
@@ -199,6 +206,88 @@ public class PerformanceTester {
     }
 
     /**
+     * 执行基准测试（使用配置对象）
+     * 
+     * @param config 基准测试配置
+     * @return 基准测试结果
+     */
+    public BenchmarkResult executeBenchmark(BenchmarkConfig config) {
+        logger.info("Starting benchmark test with config: {}", config);
+        
+        // 根据测试类型创建任务
+        Runnable task = createBenchmarkTask(config.getTestType());
+        
+        // 执行基准测试
+        return executeBenchmark(config.getTestName(), task, config.getIterations());
+    }
+
+    public StressTestResult executeStressTest(StressTestConfig config) {
+        return executeStressTest("stress", createBenchmarkTask("cpu"), config);
+    }
+
+    public ConcurrencyTestResult<Void> executeConcurrencyTest(ConcurrencyTestConfig config) {
+        Runnable task = createBenchmarkTask(config.getTestType());
+        return executeConcurrencyTest(config.getTestName(), () -> {
+            task.run();
+            return null;
+        }, config.getConcurrency(), config.getTasksPerThread());
+    }
+
+    /**
+     * 根据测试类型创建基准测试任务
+     */
+    private Runnable createBenchmarkTask(String testType) {
+        if (testType == null) {
+            testType = "cpu";
+        }
+        
+        switch (testType.toLowerCase()) {
+            case "cpu":
+                return () -> {
+                    // CPU密集型任务
+                    double result = 0;
+                    for (int i = 0; i < 10000; i++) {
+                        result += Math.sqrt(i) * Math.sin(i);
+                    }
+                };
+            case "memory":
+                return () -> {
+                    // 内存分配任务
+                    List<String> list = new ArrayList<>();
+                    for (int i = 0; i < 1000; i++) {
+                        list.add("test_" + i);
+                    }
+                };
+            case "io":
+                return () -> {
+                    // 模拟IO操作
+                    try {
+                        Thread.sleep(1);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                };
+            case "network":
+                return () -> {
+                    // 模拟网络操作
+                    try {
+                        Thread.sleep(2);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                };
+            default:
+                return () -> {
+                    // 默认CPU任务
+                    double result = 0;
+                    for (int i = 0; i < 1000; i++) {
+                        result += Math.sqrt(i);
+                    }
+                };
+        }
+    }
+
+    /**
      * 执行并发测试
      * 
      * @param testName 测试名称
@@ -211,6 +300,9 @@ public class PerformanceTester {
                                                               Supplier<T> taskSupplier,
                                                               int concurrency, 
                                                               int tasksPerThread) {
+        if (concurrency < 1 || concurrency > 100 || tasksPerThread < 1 || tasksPerThread > 1000) {
+            throw new IllegalArgumentException("Concurrency must be 1-100 and tasks per thread must be 1-1000");
+        }
         logger.info("Starting concurrency test: {} with {} threads, {} tasks per thread", 
                    testName, concurrency, tasksPerThread);
         
@@ -279,10 +371,12 @@ public class PerformanceTester {
     /**
      * 压力测试配置
      */
+    @lombok.Setter
+    @lombok.NoArgsConstructor
     public static class StressTestConfig {
-        private final int concurrentUsers;
-        private final int durationSeconds;
-        private final int requestsPerSecond;
+        private int concurrentUsers = 1;
+        private int durationSeconds = 1;
+        private int requestsPerSecond = 10;
 
         public StressTestConfig(int concurrentUsers, int durationSeconds, int requestsPerSecond) {
             this.concurrentUsers = concurrentUsers;
@@ -439,6 +533,65 @@ public class PerformanceTester {
                                "duration=%dms, successful=%d, errors=%d, successRate=%.2f%%}",
                                testName, concurrency, tasksPerThread, durationMs, getSuccessfulTasks(),
                                errors, getSuccessRate() * 100);
+        }
+    }
+
+    @lombok.Data
+    public static class ConcurrencyTestConfig {
+        private String testName = "concurrency";
+        private String testType = "cpu";
+        private int concurrency = 1;
+        private int tasksPerThread = 1;
+    }
+
+    /**
+     * 基准测试配置
+     */
+    public static class BenchmarkConfig {
+        private String testName;
+        private String testType;
+        private int iterations;
+        private int warmupIterations;
+        private boolean enableGC;
+        private long timeoutMs;
+
+        public BenchmarkConfig() {
+            this.iterations = 1000;
+            this.warmupIterations = 100;
+            this.enableGC = true;
+            this.timeoutMs = 30000;
+        }
+
+        public BenchmarkConfig(String testName, String testType, int iterations) {
+            this();
+            this.testName = testName;
+            this.testType = testType;
+            this.iterations = iterations;
+        }
+
+        // Getters and Setters
+        public String getTestName() { return testName; }
+        public void setTestName(String testName) { this.testName = testName; }
+        
+        public String getTestType() { return testType; }
+        public void setTestType(String testType) { this.testType = testType; }
+        
+        public int getIterations() { return iterations; }
+        public void setIterations(int iterations) { this.iterations = iterations; }
+        
+        public int getWarmupIterations() { return warmupIterations; }
+        public void setWarmupIterations(int warmupIterations) { this.warmupIterations = warmupIterations; }
+        
+        public boolean isEnableGC() { return enableGC; }
+        public void setEnableGC(boolean enableGC) { this.enableGC = enableGC; }
+        
+        public long getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(long timeoutMs) { this.timeoutMs = timeoutMs; }
+
+        @Override
+        public String toString() {
+            return String.format("BenchmarkConfig{testName='%s', testType='%s', iterations=%d, warmupIterations=%d, enableGC=%s, timeoutMs=%d}",
+                               testName, testType, iterations, warmupIterations, enableGC, timeoutMs);
         }
     }
 }

@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.project.ProjectRiskMapper">
 
     <!-- ProjectRisk结果映射 -->
-    <resultMap id="ProjectRiskResult" type="com.chennian.storytelling.bean.model.ProjectRisk">
+    <resultMap id="ProjectRiskResult" type="com.chennian.storytelling.bean.model.project.ProjectRisk">
         <id property="id" column="id" />
         <result property="projectId" column="project_id" />
         <result property="riskNo" column="risk_no" />

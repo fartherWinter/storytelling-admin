@@ -4,8 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.PostConstruct;
-import javax.annotation.PreDestroy;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.ThreadMXBean;
@@ -134,9 +134,93 @@ public class PerformanceMonitor {
     }
 
     /**
+     * 获取基础性能报告
+     * 
+     * @return 基础报告
+     */
+    public java.util.Map<String, Object> getBasicReport() {
+        java.util.Map<String, Object> report = new java.util.HashMap<>();
+        report.put("monitoring", monitoring);
+        report.put("uptime", System.currentTimeMillis() - startTime.get());
+        report.put("methodCount", methodMetrics.size());
+        report.put("apiCount", apiMetrics.size());
+        report.put("systemMetrics", getSystemMetrics());
+        return report;
+    }
+
+    /**
+     * 检查是否正在监控
+     * 
+     * @return 监控状态
+     */
+    public boolean isMonitoring() {
+        return monitoring;
+    }
+
+    /**
+     * 获取方法统计信息
+     * 
+     * @return 方法统计
+     */
+    public java.util.Map<String, MethodMetrics> getMethodStats() {
+        return getMethodMetricsReport();
+    }
+
+    /**
+     * 获取API统计信息
+     * 
+     * @return API统计
+     */
+    public java.util.Map<String, ApiMetrics> getApiStats() {
+        return getApiMetricsReport();
+    }
+
+    /**
+     * 获取错误统计信息
+     * 
+     * @return 错误统计
+     */
+    public java.util.Map<String, Object> getErrorStats() {
+        java.util.Map<String, Object> errorStats = new java.util.HashMap<>();
+        long totalErrors = methodMetrics.values().stream()
+                .mapToLong(MethodMetrics::getErrorCount)
+                .sum();
+        long totalCalls = methodMetrics.values().stream()
+                .mapToLong(MethodMetrics::getTotalCalls)
+                .sum();
+        
+        errorStats.put("totalErrors", totalErrors);
+        errorStats.put("totalCalls", totalCalls);
+        errorStats.put("errorRate", totalCalls > 0 ? (double) totalErrors / totalCalls : 0.0);
+        
+        // 按错误数量排序的方法
+        java.util.Map<String, Long> errorsByMethod = methodMetrics.entrySet().stream()
+                .filter(entry -> entry.getValue().getErrorCount() > 0)
+                .collect(java.util.stream.Collectors.toMap(
+                        java.util.Map.Entry::getKey,
+                        entry -> entry.getValue().getErrorCount(),
+                        (e1, e2) -> e1,
+                        java.util.LinkedHashMap::new
+                ));
+        
+        errorStats.put("errorsByMethod", errorsByMethod);
+        return errorStats;
+    }
+
+    /**
+     * 清空统计数据
+     */
+    public void clearStats() {
+        methodMetrics.clear();
+        apiMetrics.clear();
+        startTime.set(System.currentTimeMillis());
+        logger.info("Performance statistics cleared");
+    }
+
+    /**
      * 获取系统指标
      */
-    private SystemMetrics getSystemMetrics() {
+    public SystemMetrics getSystemMetrics() {
         long heapUsed = memoryMXBean.getHeapMemoryUsage().getUsed();
         long heapMax = memoryMXBean.getHeapMemoryUsage().getMax();
         long nonHeapUsed = memoryMXBean.getNonHeapMemoryUsage().getUsed();

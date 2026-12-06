@@ -17,7 +17,7 @@ class TracingWebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(tracingInterceptor)
-                .addPathPatterns("/conference/**")
+                .addPathPatterns("/api/conference/**")
                 .order(1); // 设置较高优先级
     }
 }

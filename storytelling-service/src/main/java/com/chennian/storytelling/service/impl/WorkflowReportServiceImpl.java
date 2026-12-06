@@ -34,6 +34,8 @@ import com.chennian.storytelling.service.WorkflowReportService;
 import com.chennian.storytelling.common.redis.RedisCache;
 import com.chennian.storytelling.dao.workflow.WfInstanceMapper;
 import com.chennian.storytelling.dao.workflow.WfTaskMapper;
+import com.chennian.storytelling.dao.workflow.WfReportConfigMapper;
+import com.chennian.storytelling.bean.model.workflow.WfReportConfig;
 import com.chennian.storytelling.bean.dto.*;
 
 /**
@@ -50,6 +52,9 @@ public class WorkflowReportServiceImpl implements WorkflowReportService {
 
     @Autowired
     private WfTaskMapper wfTaskMapper;
+
+    @Autowired
+    private WfReportConfigMapper wfReportConfigMapper;
 
     @Autowired
     private RedisCache redisCache;
@@ -988,10 +993,20 @@ public class WorkflowReportServiceImpl implements WorkflowReportService {
         try {
             // 从数据库查询报表模板
             // 首先尝试从数据库获取模板配置
-            List<WorkflowReportDTO.ReportTemplateDTO> dbTemplates = wfReportConfigMapper.selectReportTemplates();
+            List<WfReportConfig> dbTemplates = wfReportConfigMapper.selectByEnabled(1);
             if (dbTemplates != null && !dbTemplates.isEmpty()) {
-                templates.addAll(dbTemplates);
-                log.info("从数据库加载报表模板，数量: {}", dbTemplates.size());
+                for (WfReportConfig config : dbTemplates) {
+                    WorkflowReportDTO.ReportTemplateDTO template = new WorkflowReportDTO.ReportTemplateDTO();
+                    template.setTemplateId(config.getCode());
+                    template.setTemplateName(config.getName());
+                    template.setDescription(config.getDescription());
+                    template.setTemplateType(config.getReportType());
+                    template.setTemplateConfig(config.getChartConfig());
+                    template.setEnabled(Integer.valueOf(1).equals(config.getEnabled()));
+                    templates.add(template);
+                }
+                redisCache.setCacheObject(cacheKey, templates, CACHE_EXPIRE_MINUTES, TimeUnit.MINUTES);
+                return templates;
             } else {
                 log.info("数据库中无报表模板，使用默认模板");
             }

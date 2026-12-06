@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.mall.LogisticsTrackingDetailMapper">
 
     <!-- LogisticsTrackingDetail结果映射 -->
-    <resultMap id="LogisticsTrackingDetailResult" type="com.chennian.storytelling.bean.model.LogisticsTrackingDetail">
+    <resultMap id="LogisticsTrackingDetailResult" type="com.chennian.storytelling.bean.model.mall.LogisticsTrackingDetail">
         <id property="id" column="id" />
         <result property="trackingId" column="tracking_id" />
         <result property="trackingNumber" column="tracking_number" />

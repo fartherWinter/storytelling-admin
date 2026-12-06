@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.workflow.WfFieldOptionMapper">
 
     <!-- WfFieldOption结果映射 -->
-    <resultMap id="WfFieldOptionResult" type="com.chennian.storytelling.bean.model.WfFieldOption">
+    <resultMap id="WfFieldOptionResult" type="com.chennian.storytelling.bean.model.workflow.WfFieldOption">
         <id property="id" column="id" />
         <result property="formId" column="form_id" />
         <result property="fieldId" column="field_id" />

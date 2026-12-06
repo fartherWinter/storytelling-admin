@@ -450,7 +450,7 @@ public class WorkflowFormServiceImpl implements WorkflowFormService {
         List<WorkflowFormDTO.FieldOptionDTO> options = new ArrayList<>();
         try {
             // 从数据库查询字段选项
-            List<WfFieldOption> fieldOptions = wfFieldOptionMapper.selectByFormIdAndFieldId(formId, fieldId);
+            List<WfFieldOption> fieldOptions = wfFieldOptionMapper.selectByFormIdAndFieldId(formId, fieldId, null, null);
             
             // 转换为DTO
             for (WfFieldOption option : fieldOptions) {

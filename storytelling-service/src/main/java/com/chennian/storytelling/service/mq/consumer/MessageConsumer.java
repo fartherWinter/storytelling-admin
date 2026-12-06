@@ -169,15 +169,24 @@ public class MessageConsumer {
             // 1. 收集数据 - 统计订单相关数据
             try {
                 // 统计今日订单数量
-                int todayOrderCount = mallOrderService.getTodayOrderCount();
+                java.time.LocalDateTime today = java.time.LocalDate.now().atStartOfDay();
+                java.util.List<com.chennian.storytelling.bean.model.mall.MallOrder> orders =
+                        mallOrderService.list(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<
+                                com.chennian.storytelling.bean.model.mall.MallOrder>()
+                                .ge(com.chennian.storytelling.bean.model.mall.MallOrder::getCreateTime, today)
+                                .lt(com.chennian.storytelling.bean.model.mall.MallOrder::getCreateTime, today.plusDays(1)));
+                int todayOrderCount = orders.size();
                 logger.info("今日订单数量: {}", todayOrderCount);
                 
                 // 统计今日销售额
-                Double todaySalesAmount = mallOrderService.getTodaySalesAmount();
+                Double todaySalesAmount = orders.stream()
+                        .filter(order -> order.getPaymentTime() != null && order.getPayAmount() != null)
+                        .map(com.chennian.storytelling.bean.model.mall.MallOrder::getPayAmount)
+                        .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).doubleValue();
                 logger.info("今日销售额: {}", todaySalesAmount);
                 
                 // 统计热销商品
-                List<Object> hotProducts = mallProductService.getHotProducts(10);
+                List<?> hotProducts = mallProductService.getHotProducts(10);
                 logger.info("热销商品数量: {}", hotProducts.size());
                 
                 // 2. 执行统计分析 - 计算关键指标

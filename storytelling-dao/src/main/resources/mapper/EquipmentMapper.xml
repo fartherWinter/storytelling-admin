@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.manufacturing.EquipmentMapper">
 
     <!-- Equipment结果映射 -->
-    <resultMap id="EquipmentResult" type="com.chennian.storytelling.bean.model.Equipment">
+    <resultMap id="EquipmentResult" type="com.chennian.storytelling.bean.model.manufacturing.Equipment">
         <id property="equipmentId" column="equipment_id" />
         <result property="equipmentCode" column="equipment_code" />
         <result property="equipmentName" column="equipment_name" />

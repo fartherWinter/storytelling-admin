@@ -33,6 +33,26 @@ public class InventoryController {
     private final InventoryService inventoryService;
     private final ProductService productService;
 
+    @Autowired
+    private com.chennian.storytelling.dao.WarehouseMapper warehouseMapper;
+
+    @GetMapping("/warehouses")
+    public ServerResponseEntity<List<com.chennian.storytelling.bean.model.Warehouse>> warehouses() {
+        return ServerResponseEntity.success(warehouseMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.chennian.storytelling.bean.model.Warehouse>()
+                        .eq("status", 1).orderByAsc("warehouse_name")));
+    }
+
+    @GetMapping("/alerts")
+    public ServerResponseEntity<java.util.Map<String, Object>> alerts() {
+        return ServerResponseEntity.success(inventoryService.getInventoryAlerts());
+    }
+
+    @GetMapping("/statistics")
+    public ServerResponseEntity<com.chennian.storytelling.bean.vo.mall.InventoryStatisticsVO> statistics() {
+        return ServerResponseEntity.success(inventoryService.getInventoryStatistics());
+    }
+
     public InventoryController(InventoryService inventoryService, ProductService productService) {
         this.inventoryService = inventoryService;
         this.productService = productService;

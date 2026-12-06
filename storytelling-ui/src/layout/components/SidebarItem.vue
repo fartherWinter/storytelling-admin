@@ -63,7 +63,7 @@ const onlyOneChild = ref(null)
  * 判断是否只有一个显示的子菜单
  */
 const hasOneShowingChild = (children = [], parent) => {
-  const showingChildren = children.filter(item => {
+  const showingChildren = (children ?? []).filter(item => {
     if (item.hidden) {
       return false
     } else {

@@ -5,7 +5,7 @@ import com.chennian.storytelling.bean.model.project.*;
 import com.chennian.storytelling.bean.vo.ProjectProgressVO;
 import com.chennian.storytelling.bean.vo.ProjectStatisticsVO;
 import com.chennian.storytelling.common.utils.PageParam;
-import com.storytelling.common.core.domain.AjaxResult;
+import com.chennian.storytelling.common.response.ServerResponseEntity;
 
 import java.util.List;
 
@@ -42,32 +42,32 @@ public interface ProjectService {
     /**
      * 删除项目
      */
-    AjaxResult deleteProject(Long[] ids);
+    ServerResponseEntity deleteProject(Long[] ids);
 
     /**
      * 项目启动
      */
-    AjaxResult startProject(Long projectId);
+    ServerResponseEntity startProject(Long projectId);
 
     /**
      * 项目暂停
      */
-    AjaxResult pauseProject(Long projectId, String pauseReason);
+    ServerResponseEntity pauseProject(Long projectId, String pauseReason);
 
     /**
      * 项目完成
      */
-    AjaxResult completeProject(Long projectId, String completionSummary);
+    ServerResponseEntity completeProject(Long projectId, String completionSummary);
 
     /**
      * 项目取消
      */
-    AjaxResult cancelProject(Long projectId, String cancelReason);
+    ServerResponseEntity cancelProject(Long projectId, String cancelReason);
 
     /**
      * 项目进度更新
      */
-    AjaxResult updateProjectProgress(Long projectId, Double progress);
+    ServerResponseEntity updateProjectProgress(Long projectId, Double progress);
 
     // ==================== 项目任务管理 ====================
 
@@ -104,12 +104,12 @@ public interface ProjectService {
     /**
      * 任务开始
      */
-    AjaxResult startTask(Long taskId);
+    ServerResponseEntity startTask(Long taskId);
 
     /**
      * 任务暂停
      */
-    AjaxResult pauseTask(Long taskId, String pauseReason);
+    ServerResponseEntity pauseTask(Long taskId, String pauseReason);
 
     /**
      * 任务完成
@@ -129,7 +129,7 @@ public interface ProjectService {
     /**
      * 获取任务甘特图数据
      */
-    AjaxResult getTaskGanttData(Long projectId);
+    ServerResponseEntity getTaskGanttData(Long projectId);
 
     // ==================== 项目里程碑管理 ====================
 
@@ -183,27 +183,27 @@ public interface ProjectService {
     /**
      * 新增项目资源
      */
-    AjaxResult addProjectResource(ProjectResource resource);
+    ServerResponseEntity addProjectResource(ProjectResource resource);
 
     /**
      * 修改项目资源信息
      */
-    AjaxResult updateProjectResource(ProjectResource resource);
+    ServerResponseEntity updateProjectResource(ProjectResource resource);
 
     /**
      * 删除项目资源
      */
-    AjaxResult deleteProjectResource(Long[] ids);
+    ServerResponseEntity deleteProjectResource(Long[] ids);
 
     /**
      * 资源分配
      */
-    AjaxResult allocateResource(Long resourceId, Long projectId, Double quantity, String remark);
+    ServerResponseEntity allocateResource(Long resourceId, Long projectId, Double quantity, String remark);
 
     /**
      * 资源释放
      */
-    AjaxResult releaseResource(Long resourceId, String releaseReason);
+    ServerResponseEntity releaseResource(Long resourceId, String releaseReason);
 
     /**
      * 根据项目ID查询资源列表
@@ -213,7 +213,7 @@ public interface ProjectService {
     /**
      * 资源使用率分析
      */
-    AjaxResult getResourceUtilizationAnalysis(String startDate, String endDate, Integer resourceType);
+    ServerResponseEntity getResourceUtilizationAnalysis(String startDate, String endDate, Integer resourceType);
 
     // ==================== 项目风险管理 ====================
 
@@ -245,12 +245,12 @@ public interface ProjectService {
     /**
      * 风险评估
      */
-    AjaxResult assessRisk(Long riskId, Double probability, Integer impact);
+    ServerResponseEntity assessRisk(Long riskId, Double probability, Integer impact);
 
     /**
      * 风险应对
      */
-    AjaxResult respondToRisk(Long riskId, String mitigationStrategy, String contingencyPlan);
+    ServerResponseEntity respondToRisk(Long riskId, String mitigationStrategy, String contingencyPlan);
 
     /**
      * 风险关闭
@@ -265,7 +265,7 @@ public interface ProjectService {
     /**
      * 风险矩阵分析
      */
-    AjaxResult getRiskMatrixAnalysis(Long projectId);
+    ServerResponseEntity getRiskMatrixAnalysis(Long projectId);
 
     // ==================== 项目统计分析 ====================
 
@@ -282,32 +282,32 @@ public interface ProjectService {
     /**
      * 项目成本分析
      */
-    AjaxResult getProjectCostAnalysis(Long projectId, String startDate, String endDate);
+    ServerResponseEntity getProjectCostAnalysis(Long projectId, String startDate, String endDate);
 
     /**
      * 项目绩效分析
      */
-    AjaxResult getProjectPerformanceAnalysis(String startDate, String endDate);
+    ServerResponseEntity getProjectPerformanceAnalysis(String startDate, String endDate);
 
     /**
      * 项目资源分析
      */
-    AjaxResult getProjectResourceAnalysis(Long projectId);
+    ServerResponseEntity getProjectResourceAnalysis(Long projectId);
 
     /**
      * 项目风险分析
      */
-    AjaxResult getProjectRiskAnalysis(Long projectId);
+    ServerResponseEntity getProjectRiskAnalysis(Long projectId);
 
     /**
      * 项目团队绩效分析
      */
-    AjaxResult getProjectTeamPerformanceAnalysis(Long projectId);
+    ServerResponseEntity getProjectTeamPerformanceAnalysis(Long projectId);
 
     /**
      * 项目交付物分析
      */
-    AjaxResult getProjectDeliverableAnalysis(Long projectId);
+    ServerResponseEntity getProjectDeliverableAnalysis(Long projectId);
 
     /**
      * 项目归档
@@ -317,5 +317,5 @@ public interface ProjectService {
     /**
      * 导出项目报表
      */
-    AjaxResult exportProjectReport(String startDate, String endDate, Long projectId, String reportType);
+    ServerResponseEntity exportProjectReport(String startDate, String endDate, Long projectId, String reportType);
 }

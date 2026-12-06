@@ -10,17 +10,18 @@
           <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" />
         </el-form-item>
         <el-form-item label="验证码" prop="code">
-          <el-row gutter="8">
+          <el-row :gutter="8">
             <el-col :span="14">
               <el-input v-model="loginForm.code" placeholder="请输入验证码" maxlength="6" />
             </el-col>
             <el-col :span="10">
-              <img :src="captchaImg" @click="getCaptcha" style="height:32px;cursor:pointer;vertical-align:middle;" :alt="'点击刷新验证码'" />
+              <img v-if="captchaImg" :src="captchaImg" @click="getCaptcha" class="captcha-image" alt="点击刷新验证码" />
+              <el-button v-else :loading="captchaLoading" @click="getCaptcha">重试</el-button>
             </el-col>
           </el-row>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="handleLogin">登录</el-button>
+          <el-button type="primary" :loading="loginLoading" :disabled="captchaLoading || !captchaImg" @click="handleLogin">登录</el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -38,6 +39,8 @@ const router = useRouter()
 const loginForm = ref({ username: '', password: '', code: '', uuid: '' })
 const loginFormRef = ref(null)
 const captchaImg = ref('')
+const captchaLoading = ref(false)
+const loginLoading = ref(false)
 const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
@@ -45,11 +48,18 @@ const rules = {
 }
 
 function getCaptcha() {
-  service.post('/sys/login/captchaImage', {}, { responseType: 'json' }).then(res => {
+  if (captchaLoading.value) return
+  captchaLoading.value = true
+  return service.post('/sys/login/captchaImage', {}, { responseType: 'json' }).then(res => {
     if (res.data) {
       captchaImg.value = 'data:image/jpeg;base64,' + res.data.img
       loginForm.value.uuid = res.data.uuid
     }
+  }).catch(() => {
+    captchaImg.value = ''
+    loginForm.value.uuid = ''
+  }).finally(() => {
+    captchaLoading.value = false
   })
 }
 onMounted(() => {
@@ -57,15 +67,17 @@ onMounted(() => {
 })
 
 function handleLogin() {
+  if (loginLoading.value || captchaLoading.value || !loginForm.value.uuid) return
   loginFormRef.value.validate(valid => {
     if (valid) {
+      loginLoading.value = true
       service.post('/sys/login/login', {
         userName: loginForm.value.username,
         passWord: loginForm.value.password,
         code: loginForm.value.code,
         uuid: loginForm.value.uuid
       }).then(res => {
-        if (res.code === '200') {
+        if (String(res.code) === '200') {
           setToken(res.data.key)
           ElMessage.success('登录成功')
           router.push('/')
@@ -75,7 +87,10 @@ function handleLogin() {
         }
       }).catch(() => {
         ElMessage.error('登录失败')
+        loginForm.value.code = ''
         getCaptcha()
+      }).finally(() => {
+        loginLoading.value = false
       })
     }
   })
@@ -92,12 +107,26 @@ function handleLogin() {
 }
 .login-card {
   width: 360px;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
   padding: 40px 30px 20px 30px;
   box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1);
+}
+@media (max-width: 600px) {
+  .login-card {
+    padding: 24px 8px 12px;
+  }
 }
 .login-title {
   text-align: center;
   margin-bottom: 30px;
   color: #409EFF;
+}
+.captcha-image {
+  width: 100%;
+  height: 32px;
+  object-fit: contain;
+  cursor: pointer;
+  vertical-align: middle;
 }
 </style>

@@ -13,19 +13,20 @@
     <div class="search-area">
       <el-form :model="searchForm" inline>
         <el-form-item label="客户名称">
-          <el-input v-model="searchForm.name" placeholder="请输入客户名称" clearable />
+          <el-input v-model="searchForm.customerName" placeholder="请输入客户名称" clearable />
         </el-form-item>
         <el-form-item label="客户类型">
-          <el-select v-model="searchForm.type" placeholder="请选择客户类型" clearable>
-            <el-option label="企业客户" value="enterprise" />
-            <el-option label="个人客户" value="individual" />
-            <el-option label="政府客户" value="government" />
+          <el-select v-model="searchForm.customerType" placeholder="请选择客户类型" clearable>
+            <el-option label="企业客户" value="2" />
+            <el-option label="个人客户" value="1" />
+            <el-option label="政府客户" value="3" />
+            <el-option label="其他" value="4" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="searchForm.status" placeholder="请选择状态" clearable>
-            <el-option label="正常" value="1" />
-            <el-option label="停用" value="0" />
+            <el-option label="正常" :value="1" />
+            <el-option label="停用" :value="0" />
           </el-select>
         </el-form-item>
         <el-form-item>
@@ -51,15 +52,16 @@
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="55" />
-        <el-table-column prop="id" label="客户ID" width="80" />
-        <el-table-column prop="name" label="客户名称" min-width="150" />
-        <el-table-column prop="type" label="客户类型" width="100">
+        <el-table-column prop="customerId" label="客户ID" width="80" />
+        <el-table-column prop="customerCode" label="客户编码" min-width="150" />
+        <el-table-column prop="customerName" label="客户名称" min-width="150" />
+        <el-table-column prop="customerType" label="客户类型" width="100">
           <template #default="{ row }">
-            <el-tag :type="getTypeTagType(row.type)">{{ getTypeText(row.type) }}</el-tag>
+            <el-tag :type="getTypeTagType(row.customerType)">{{ getTypeText(row.customerType) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="contact" label="联系人" width="100" />
-        <el-table-column prop="phone" label="联系电话" width="120" />
+        <el-table-column prop="contactPerson" label="联系人" width="100" />
+        <el-table-column prop="contactPhone" label="联系电话" width="120" />
         <el-table-column prop="email" label="邮箱" min-width="150" />
         <el-table-column prop="address" label="地址" min-width="200" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" width="80">
@@ -68,12 +70,15 @@
               v-model="row.status"
               :active-value="1"
               :inactive-value="0"
+              :loading="statusPending.has(row.customerId)"
+              :disabled="statusPending.has(row.customerId)"
+              :aria-label="`${row.customerName}状态`"
               @change="handleStatusChange(row)"
             />
           </template>
         </el-table-column>
-        <el-table-column prop="createTime" label="创建时间" width="150" />
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column prop="createTime" label="创建时间" width="170" :formatter="formatCreateTime" />
+        <el-table-column label="操作" width="200" :fixed="isCompact ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" size="small" @click="handleView(row)">
               查看
@@ -106,7 +111,7 @@
     <el-dialog
       v-model="dialogVisible"
       :title="dialogTitle"
-      width="600px"
+      width="min(600px, calc(100% - 24px))"
       :before-close="handleDialogClose"
     >
       <el-form
@@ -115,45 +120,49 @@
         :rules="rules"
         label-width="100px"
       >
+        <el-form-item label="客户编码" prop="customerCode">
+          <el-input v-model="form.customerCode" placeholder="请输入客户编码" maxlength="64" />
+        </el-form-item>
         <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="客户名称" prop="name">
-              <el-input v-model="form.name" placeholder="请输入客户名称" />
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="客户名称" prop="customerName">
+              <el-input v-model="form.customerName" placeholder="请输入客户名称" maxlength="200" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="客户类型" prop="type">
-              <el-select v-model="form.type" placeholder="请选择客户类型">
-                <el-option label="企业客户" value="enterprise" />
-                <el-option label="个人客户" value="individual" />
-                <el-option label="政府客户" value="government" />
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="客户类型" prop="customerType">
+              <el-select v-model="form.customerType" placeholder="请选择客户类型">
+                <el-option label="企业客户" value="2" />
+                <el-option label="个人客户" value="1" />
+                <el-option label="政府客户" value="3" />
+                <el-option label="其他" value="4" />
               </el-select>
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="20">
-          <el-col :span="12">
-            <el-form-item label="联系人" prop="contact">
-              <el-input v-model="form.contact" placeholder="请输入联系人" />
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="联系人" prop="contactPerson">
+              <el-input v-model="form.contactPerson" placeholder="请输入联系人" maxlength="100" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
-            <el-form-item label="联系电话" prop="phone">
-              <el-input v-model="form.phone" placeholder="请输入联系电话" />
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="联系电话" prop="contactPhone">
+              <el-input v-model="form.contactPhone" placeholder="请输入联系电话" maxlength="30" />
             </el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="20">
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="邮箱" prop="email">
               <el-input v-model="form.email" placeholder="请输入邮箱" />
             </el-form-item>
           </el-col>
-          <el-col :span="12">
+          <el-col :xs="24" :sm="12">
             <el-form-item label="状态" prop="status">
               <el-radio-group v-model="form.status">
-                <el-radio :label="1">正常</el-radio>
-                <el-radio :label="0">停用</el-radio>
+                <el-radio :value="1" :label="1">正常</el-radio>
+                <el-radio :value="0" :label="0">停用</el-radio>
               </el-radio-group>
             </el-form-item>
           </el-col>
@@ -179,16 +188,17 @@
     <el-dialog
       v-model="detailDialogVisible"
       title="客户详情"
-      width="600px"
+      width="min(600px, calc(100% - 24px))"
     >
       <el-descriptions :column="2" border>
-        <el-descriptions-item label="客户ID">{{ detailData.id }}</el-descriptions-item>
-        <el-descriptions-item label="客户名称">{{ detailData.name }}</el-descriptions-item>
+        <el-descriptions-item label="客户ID">{{ detailData.customerId }}</el-descriptions-item>
+        <el-descriptions-item label="客户编码">{{ detailData.customerCode }}</el-descriptions-item>
+        <el-descriptions-item label="客户名称">{{ detailData.customerName }}</el-descriptions-item>
         <el-descriptions-item label="客户类型">
-          <el-tag :type="getTypeTagType(detailData.type)">{{ getTypeText(detailData.type) }}</el-tag>
+          <el-tag :type="getTypeTagType(detailData.customerType)">{{ getTypeText(detailData.customerType) }}</el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="联系人">{{ detailData.contact }}</el-descriptions-item>
-        <el-descriptions-item label="联系电话">{{ detailData.phone }}</el-descriptions-item>
+        <el-descriptions-item label="联系人">{{ detailData.contactPerson }}</el-descriptions-item>
+        <el-descriptions-item label="联系电话">{{ detailData.contactPhone }}</el-descriptions-item>
         <el-descriptions-item label="邮箱">{{ detailData.email }}</el-descriptions-item>
         <el-descriptions-item label="状态">
           <el-tag :type="detailData.status === 1 ? 'success' : 'danger'">
@@ -204,7 +214,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh } from '@element-plus/icons-vue'
 import {
@@ -226,11 +236,19 @@ const detailDialogVisible = ref(false)
 const dialogTitle = ref('')
 const isEdit = ref(false)
 const formRef = ref()
+const statusPending = reactive(new Set())
+const compactMedia = window.matchMedia('(max-width: 600px)')
+const isCompact = ref(compactMedia.matches)
+const updateCompact = event => { isCompact.value = event.matches }
+
+const formatCreateTime = (row) => row.createTime
+  ? new Date(row.createTime).toLocaleString('zh-CN', { hour12: false })
+  : ''
 
 // 搜索表单
 const searchForm = reactive({
-  name: '',
-  type: '',
+  customerName: '',
+  customerType: '',
   status: ''
 })
 
@@ -242,27 +260,30 @@ const pagination = reactive({
 })
 
 // 表单数据
-const form = reactive({
-  id: null,
-  name: '',
-  type: '',
-  contact: '',
-  phone: '',
+const emptyCustomer = () => ({
+  customerId: null,
+  customerCode: '',
+  customerName: '',
+  customerType: '',
+  contactPerson: '',
+  contactPhone: '',
   email: '',
   address: '',
   status: 1,
   remark: ''
 })
+const form = reactive(emptyCustomer())
 
 // 详情数据
 const detailData = reactive({})
 
 // 表单验证规则
 const rules = {
-  name: [{ required: true, message: '请输入客户名称', trigger: 'blur' }],
-  type: [{ required: true, message: '请选择客户类型', trigger: 'change' }],
-  contact: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
-  phone: [
+  customerCode: [{ required: true, whitespace: true, message: '请输入客户编码', trigger: 'blur' }],
+  customerName: [{ required: true, whitespace: true, message: '请输入客户名称', trigger: 'blur' }],
+  customerType: [{ required: true, message: '请选择客户类型', trigger: 'change' }],
+  contactPerson: [{ required: true, whitespace: true, message: '请输入联系人', trigger: 'blur' }],
+  contactPhone: [
     { required: true, message: '请输入联系电话', trigger: 'blur' },
     { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号码', trigger: 'blur' }
   ],
@@ -277,7 +298,7 @@ const getList = async () => {
   loading.value = true
   try {
     const params = {
-      page: pagination.page,
+      current: pagination.page,
       size: pagination.size,
       ...searchForm
     }
@@ -300,8 +321,8 @@ const handleSearch = () => {
 // 重置
 const handleReset = () => {
   Object.assign(searchForm, {
-    name: '',
-    type: '',
+    customerName: '',
+    customerType: '',
     status: ''
   })
   pagination.page = 1
@@ -320,14 +341,17 @@ const handleAdd = () => {
 const handleEdit = (row) => {
   isEdit.value = true
   dialogTitle.value = '编辑客户'
-  Object.assign(form, row)
+  resetForm()
+  for (const key of Object.keys(form)) {
+    form[key] = row[key] ?? form[key]
+  }
   dialogVisible.value = true
 }
 
 // 查看详情
 const handleView = async (row) => {
   try {
-    const response = await getCustomerById(row.id)
+    const response = await getCustomerById(row.customerId)
     Object.assign(detailData, response.data)
     detailDialogVisible.value = true
   } catch (error) {
@@ -336,35 +360,42 @@ const handleView = async (row) => {
 }
 
 // 删除
-const handleDelete = (row) => {
-  ElMessageBox.confirm(
-    `确定要删除客户"${row.name}"吗？`,
+const handleDelete = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+    `确定要删除客户"${row.customerName}"吗？`,
     '提示',
     {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: 'warning'
     }
-  ).then(async () => {
-    try {
-      await deleteCustomer(row.id)
-      ElMessage.success('删除成功')
-      getList()
-    } catch (error) {
-      ElMessage.error('删除失败')
+    )
+    const response = await deleteCustomer(row.customerId)
+    if (response.data !== 1) throw new Error('客户未删除')
+    ElMessage.success('删除成功')
+    if (tableData.value.length === 1 && pagination.page > 1) {
+      pagination.page -= 1
     }
-  })
+    await getList()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error('删除失败')
+  }
 }
 
 // 状态变更
 const handleStatusChange = async (row) => {
+  statusPending.add(row.customerId)
   try {
-    await updateCustomerStatus(row.id, row.status)
+    const response = await updateCustomerStatus(row.customerId, row.status)
+    if (response.data !== 1) throw new Error('客户状态未更新')
     ElMessage.success('状态更新成功')
   } catch (error) {
     ElMessage.error('状态更新失败')
     // 恢复原状态
     row.status = row.status === 1 ? 0 : 1
+  } finally {
+    statusPending.delete(row.customerId)
   }
 }
 
@@ -388,15 +419,18 @@ const handleCurrentChange = (page) => {
 
 // 提交表单
 const handleSubmit = () => {
+  if (submitLoading.value) return
   formRef.value.validate(async (valid) => {
     if (valid) {
       submitLoading.value = true
       try {
         if (isEdit.value) {
-          await updateCustomer(form.id, form)
+          const response = await updateCustomer({ ...form })
+          if (response.data !== 1) throw new Error('客户未更新')
           ElMessage.success('更新成功')
         } else {
-          await createCustomer(form)
+          const response = await createCustomer({ ...form })
+          if (response.data !== 1) throw new Error('客户未创建')
           ElMessage.success('创建成功')
         }
         dialogVisible.value = false
@@ -418,26 +452,17 @@ const handleDialogClose = () => {
 
 // 重置表单
 const resetForm = () => {
-  Object.assign(form, {
-    id: null,
-    name: '',
-    type: '',
-    contact: '',
-    phone: '',
-    email: '',
-    address: '',
-    status: 1,
-    remark: ''
-  })
+  Object.assign(form, emptyCustomer())
   formRef.value?.clearValidate()
 }
 
 // 获取类型标签类型
 const getTypeTagType = (type) => {
   const typeMap = {
-    enterprise: 'primary',
-    individual: 'success',
-    government: 'warning'
+    '2': 'primary',
+    '1': 'success',
+    '3': 'warning',
+    '4': 'info'
   }
   return typeMap[type] || ''
 }
@@ -445,17 +470,21 @@ const getTypeTagType = (type) => {
 // 获取类型文本
 const getTypeText = (type) => {
   const typeMap = {
-    enterprise: '企业客户',
-    individual: '个人客户',
-    government: '政府客户'
+    '2': '企业客户',
+    '1': '个人客户',
+    '3': '政府客户',
+    '4': '其他'
   }
   return typeMap[type] || type
 }
 
 // 页面加载时获取数据
 onMounted(() => {
+  compactMedia.addEventListener('change', updateCompact)
   getList()
 })
+
+onBeforeUnmount(() => compactMedia.removeEventListener('change', updateCompact))
 </script>
 
 <style scoped>
@@ -478,21 +507,23 @@ onMounted(() => {
 .search-area {
   background: #fff;
   padding: 20px;
-  border-radius: 4px;
   margin-bottom: 20px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .table-area {
   background: #fff;
   padding: 20px;
-  border-radius: 4px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  min-width: 0;
+}
+
+.search-area :deep(.el-select) {
+  width: 180px;
 }
 
 .pagination-area {
   margin-top: 20px;
   text-align: right;
+  overflow-x: auto;
 }
 
 .dialog-footer {
@@ -505,5 +536,29 @@ onMounted(() => {
 
 :deep(.el-table th) {
   background-color: #fafafa;
+}
+
+@media (max-width: 600px) {
+  .customer-management {
+    padding: 12px;
+  }
+
+  .search-area,
+  .table-area {
+    padding: 12px 0;
+  }
+
+  .search-area :deep(.el-form-item) {
+    display: flex;
+    margin-right: 0;
+  }
+
+  .search-area :deep(.el-form-item__content) {
+    min-width: 0;
+  }
+
+  .search-area :deep(.el-select) {
+    width: 100%;
+  }
 }
 </style>

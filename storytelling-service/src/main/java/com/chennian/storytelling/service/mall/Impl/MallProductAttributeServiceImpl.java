@@ -187,6 +187,11 @@ public class MallProductAttributeServiceImpl extends ServiceImpl<MallProductAttr
     public List<Map<String, Object>> getAttributeStats() {
         return mallProductAttributeMapper.getAttributeStats();
     }
+
+    @Override
+    public List<Map<String, Object>> getAttributeUsageStats() {
+        return getAttributeStats();
+    }
     
     @Override
     @Transactional(rollbackFor = Exception.class)

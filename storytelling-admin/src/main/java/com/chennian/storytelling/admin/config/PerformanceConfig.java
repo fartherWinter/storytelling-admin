@@ -1,6 +1,5 @@
 package com.chennian.storytelling.admin.config;
 
-import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -51,28 +50,5 @@ public class PerformanceConfig {
         return executor;
     }
 
-    /**
-     * JVM性能监控器
-     */
-    @Bean
-    public JVMPerformanceMonitor jvmPerformanceMonitor(MeterRegistry meterRegistry, JVMConfig jvmConfig) {
-        return new JVMPerformanceMonitor(meterRegistry, jvmConfig);
-    }
-
-    /**
-     * 应用性能监控器
-     */
-    @Bean
-    public ApplicationPerformanceMonitor applicationPerformanceMonitor(MeterRegistry meterRegistry) {
-        return new ApplicationPerformanceMonitor(meterRegistry);
-    }
-
-    /**
-     * 性能调优建议器
-     */
-    @Bean
-    public PerformanceTuningAdvisor performanceTuningAdvisor() {
-        return new PerformanceTuningAdvisor();
-    }
 }
 

@@ -3,7 +3,7 @@
 <mapper namespace="com.chennian.storytelling.dao.MallRefundMapper">
 
     <!-- MallRefund结果映射 -->
-    <resultMap id="MallRefundResult" type="com.chennian.storytelling.bean.model.MallRefund">
+    <resultMap id="MallRefundResult" type="com.chennian.storytelling.bean.model.mall.MallRefund">
         <id property="id" column="id" />
         <result property="orderId" column="order_id" />
         <result property="subOrderId" column="sub_order_id" />

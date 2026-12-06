@@ -9,7 +9,7 @@ import com.chennian.storytelling.common.exception.StorytellingBindException;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.dao.project.*;
 import com.chennian.storytelling.service.ProjectService;
-import com.storytelling.common.core.domain.AjaxResult;
+import com.chennian.storytelling.common.response.ServerResponseEntity;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -77,32 +77,32 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional
-    public AjaxResult deleteProject(Long[] ids) {
+    public ServerResponseEntity deleteProject(Long[] ids) {
         try {
             // 检查项目是否有关联的任务
             for (Long id : ids) {
                 List<ProjectTask> tasks = projectTaskMapper.selectTasksByProjectId(id);
                 if (!tasks.isEmpty()) {
-                    return AjaxResult.error("项目ID: " + id + " 存在关联任务，无法删除");
+                    return ServerResponseEntity.showFailMsg("项目ID: " + id + " 存在关联任务，无法删除");
                 }
             }
             projectMapper.deleteByIds(Arrays.asList(ids));
-            return AjaxResult.success("删除成功");
+            return ServerResponseEntity.success("删除成功");
         } catch (Exception e) {
-            return AjaxResult.error("删除失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("删除失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult startProject(Long projectId) {
+    public ServerResponseEntity startProject(Long projectId) {
         try {
             Project project = projectMapper.selectById(projectId);
             if (project == null) {
-                return AjaxResult.error("项目不存在");
+                return ServerResponseEntity.showFailMsg("项目不存在");
             }
             if (project.getStatus() != 0) {
-                return AjaxResult.error("只有未开始的项目才能启动");
+                return ServerResponseEntity.showFailMsg("只有未开始的项目才能启动");
             }
             
             project.setStatus(1); // 进行中
@@ -110,22 +110,22 @@ public class ProjectServiceImpl implements ProjectService {
             project.setUpdateTime(LocalDateTime.now());
             projectMapper.updateById(project);
             
-            return AjaxResult.success("项目启动成功");
+            return ServerResponseEntity.success("项目启动成功");
         } catch (Exception e) {
-            return AjaxResult.error("项目启动失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("项目启动失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult pauseProject(Long projectId, String pauseReason) {
+    public ServerResponseEntity pauseProject(Long projectId, String pauseReason) {
         try {
             Project project = projectMapper.selectById(projectId);
             if (project == null) {
-                return AjaxResult.error("项目不存在");
+                return ServerResponseEntity.showFailMsg("项目不存在");
             }
             if (project.getStatus() != 1) {
-                return AjaxResult.error("只有进行中的项目才能暂停");
+                return ServerResponseEntity.showFailMsg("只有进行中的项目才能暂停");
             }
             
             project.setStatus(2); // 已暂停
@@ -133,22 +133,22 @@ public class ProjectServiceImpl implements ProjectService {
             project.setUpdateTime(LocalDateTime.now());
             projectMapper.updateById(project);
             
-            return AjaxResult.success("项目暂停成功");
+            return ServerResponseEntity.success("项目暂停成功");
         } catch (Exception e) {
-            return AjaxResult.error("项目暂停失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("项目暂停失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult completeProject(Long projectId, String completionSummary) {
+    public ServerResponseEntity completeProject(Long projectId, String completionSummary) {
         try {
             Project project = projectMapper.selectById(projectId);
             if (project == null) {
-                return AjaxResult.error("项目不存在");
+                return ServerResponseEntity.showFailMsg("项目不存在");
             }
             if (project.getStatus() == 3) {
-                return AjaxResult.error("项目已完成");
+                return ServerResponseEntity.showFailMsg("项目已完成");
             }
             
             project.setStatus(3); // 已完成
@@ -158,22 +158,22 @@ public class ProjectServiceImpl implements ProjectService {
             project.setUpdateTime(LocalDateTime.now());
             projectMapper.updateById(project);
             
-            return AjaxResult.success("项目完成成功");
+            return ServerResponseEntity.success("项目完成成功");
         } catch (Exception e) {
-            return AjaxResult.error("项目完成失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("项目完成失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult cancelProject(Long projectId, String cancelReason) {
+    public ServerResponseEntity cancelProject(Long projectId, String cancelReason) {
         try {
             Project project = projectMapper.selectById(projectId);
             if (project == null) {
-                return AjaxResult.error("项目不存在");
+                return ServerResponseEntity.showFailMsg("项目不存在");
             }
             if (project.getStatus() == 3 || project.getStatus() == 4) {
-                return AjaxResult.error("已完成或已取消的项目无法取消");
+                return ServerResponseEntity.showFailMsg("已完成或已取消的项目无法取消");
             }
             
             project.setStatus(4); // 已取消
@@ -181,32 +181,32 @@ public class ProjectServiceImpl implements ProjectService {
             project.setUpdateTime(LocalDateTime.now());
             projectMapper.updateById(project);
             
-            return AjaxResult.success("项目取消成功");
+            return ServerResponseEntity.success("项目取消成功");
         } catch (Exception e) {
-            return AjaxResult.error("项目取消失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("项目取消失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult updateProjectProgress(Long projectId, Double progress) {
+    public ServerResponseEntity updateProjectProgress(Long projectId, Double progress) {
         try {
             if (progress < 0 || progress > 100) {
-                return AjaxResult.error("进度值必须在0-100之间");
+                return ServerResponseEntity.showFailMsg("进度值必须在0-100之间");
             }
             
             Project project = projectMapper.selectById(projectId);
             if (project == null) {
-                return AjaxResult.error("项目不存在");
+                return ServerResponseEntity.showFailMsg("项目不存在");
             }
             
             project.setProgress(progress);
             project.setUpdateTime(LocalDateTime.now());
             projectMapper.updateById(project);
             
-            return AjaxResult.success("项目进度更新成功");
+            return ServerResponseEntity.success("项目进度更新成功");
         } catch (Exception e) {
-            return AjaxResult.error("项目进度更新失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("项目进度更新失败: " + e.getMessage());
         }
     }
 
@@ -259,14 +259,14 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional
-    public AjaxResult startTask(Long taskId) {
+    public ServerResponseEntity startTask(Long taskId) {
         try {
             ProjectTask task = projectTaskMapper.selectById(taskId);
             if (task == null) {
-                return AjaxResult.error("任务不存在");
+                return ServerResponseEntity.showFailMsg("任务不存在");
             }
             if (task.getStatus() != 0) {
-                return AjaxResult.error("只有未开始的任务才能启动");
+                return ServerResponseEntity.showFailMsg("只有未开始的任务才能启动");
             }
             
             task.setStatus(1); // 进行中
@@ -274,22 +274,22 @@ public class ProjectServiceImpl implements ProjectService {
             task.setUpdateTime(LocalDateTime.now());
             projectTaskMapper.updateById(task);
             
-            return AjaxResult.success("任务启动成功");
+            return ServerResponseEntity.success("任务启动成功");
         } catch (Exception e) {
-            return AjaxResult.error("任务启动失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("任务启动失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult pauseTask(Long taskId, String pauseReason) {
+    public ServerResponseEntity pauseTask(Long taskId, String pauseReason) {
         try {
             ProjectTask task = projectTaskMapper.selectById(taskId);
             if (task == null) {
-                return AjaxResult.error("任务不存在");
+                return ServerResponseEntity.showFailMsg("任务不存在");
             }
             if (task.getStatus() != 1) {
-                return AjaxResult.error("只有进行中的任务才能暂停");
+                return ServerResponseEntity.showFailMsg("只有进行中的任务才能暂停");
             }
             
             task.setStatus(2); // 已暂停
@@ -297,9 +297,9 @@ public class ProjectServiceImpl implements ProjectService {
             task.setUpdateTime(LocalDateTime.now());
             projectTaskMapper.updateById(task);
             
-            return AjaxResult.success("任务暂停成功");
+            return ServerResponseEntity.success("任务暂停成功");
         } catch (Exception e) {
-            return AjaxResult.error("任务暂停失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("任务暂停失败: " + e.getMessage());
         }
     }
 
@@ -335,12 +335,12 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public AjaxResult getTaskGanttData(Long projectId) {
+    public ServerResponseEntity getTaskGanttData(Long projectId) {
         try {
             List<Map<String, Object>> ganttData = projectTaskMapper.selectTaskGanttData(projectId);
-            return AjaxResult.success(ganttData);
+            return ServerResponseEntity.success(ganttData);
         } catch (Exception e) {
-            return AjaxResult.error("获取甘特图数据失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取甘特图数据失败: " + e.getMessage());
         }
     }
 
@@ -411,50 +411,50 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional
-    public AjaxResult addProjectResource(ProjectResource resource) {
+    public ServerResponseEntity addProjectResource(ProjectResource resource) {
         try {
             resource.setCreateTime(LocalDateTime.now());
             resource.setStatus(1); // 可用
             projectResourceMapper.insert(resource);
-            return AjaxResult.success("资源添加成功");
+            return ServerResponseEntity.success("资源添加成功");
         } catch (Exception e) {
-            return AjaxResult.error("资源添加失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("资源添加失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult updateProjectResource(ProjectResource resource) {
+    public ServerResponseEntity updateProjectResource(ProjectResource resource) {
         try {
             resource.setUpdateTime(LocalDateTime.now());
             projectResourceMapper.updateById(resource);
-            return AjaxResult.success("资源更新成功");
+            return ServerResponseEntity.success("资源更新成功");
         } catch (Exception e) {
-            return AjaxResult.error("资源更新失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("资源更新失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult deleteProjectResource(Long[] ids) {
+    public ServerResponseEntity deleteProjectResource(Long[] ids) {
         try {
             projectResourceMapper.deleteByIds(Arrays.asList(ids));
-            return AjaxResult.success("资源删除成功");
+            return ServerResponseEntity.success("资源删除成功");
         } catch (Exception e) {
-            return AjaxResult.error("资源删除失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("资源删除失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult allocateResource(Long resourceId, Long projectId, Double quantity, String remark) {
+    public ServerResponseEntity allocateResource(Long resourceId, Long projectId, Double quantity, String remark) {
         try {
             ProjectResource resource = projectResourceMapper.selectById(resourceId);
             if (resource == null) {
-                return AjaxResult.error("资源不存在");
+                return ServerResponseEntity.showFailMsg("资源不存在");
             }
             if (resource.getAvailableQuantity() < quantity) {
-                return AjaxResult.error("可用数量不足");
+                return ServerResponseEntity.showFailMsg("可用数量不足");
             }
             
             // 更新资源分配信息
@@ -463,19 +463,19 @@ public class ProjectServiceImpl implements ProjectService {
             resource.setUpdateTime(LocalDateTime.now());
             projectResourceMapper.updateById(resource);
             
-            return AjaxResult.success("资源分配成功");
+            return ServerResponseEntity.success("资源分配成功");
         } catch (Exception e) {
-            return AjaxResult.error("资源分配失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("资源分配失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult releaseResource(Long resourceId, String releaseReason) {
+    public ServerResponseEntity releaseResource(Long resourceId, String releaseReason) {
         try {
             ProjectResource resource = projectResourceMapper.selectById(resourceId);
             if (resource == null) {
-                return AjaxResult.error("资源不存在");
+                return ServerResponseEntity.showFailMsg("资源不存在");
             }
             
             // 释放资源 - 将已分配的数量重新加回可用数量
@@ -485,9 +485,9 @@ public class ProjectServiceImpl implements ProjectService {
             resource.setUpdateTime(LocalDateTime.now());
             projectResourceMapper.updateById(resource);
             
-            return AjaxResult.success("资源释放成功");
+            return ServerResponseEntity.success("资源释放成功");
         } catch (Exception e) {
-            return AjaxResult.error("资源释放失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("资源释放失败: " + e.getMessage());
         }
     }
 
@@ -497,12 +497,12 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public AjaxResult getResourceUtilizationAnalysis(String startDate, String endDate, Integer resourceType) {
+    public ServerResponseEntity getResourceUtilizationAnalysis(String startDate, String endDate, Integer resourceType) {
         try {
             Map<String, Object> analysis = projectResourceMapper.selectResourceUtilizationAnalysis(startDate, endDate, resourceType);
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("获取资源使用率分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取资源使用率分析失败: " + e.getMessage());
         }
     }
 
@@ -542,11 +542,11 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     @Transactional
-    public AjaxResult assessRisk(Long riskId, Double probability, Integer impact) {
+    public ServerResponseEntity assessRisk(Long riskId, Double probability, Integer impact) {
         try {
             ProjectRisk risk = projectRiskMapper.selectById(riskId);
             if (risk == null) {
-                return AjaxResult.error("风险不存在");
+                return ServerResponseEntity.showFailMsg("风险不存在");
             }
             
             risk.setProbability(probability);
@@ -556,19 +556,19 @@ public class ProjectServiceImpl implements ProjectService {
             risk.setUpdateTime(LocalDateTime.now());
             projectRiskMapper.updateById(risk);
             
-            return AjaxResult.success("风险评估成功");
+            return ServerResponseEntity.success("风险评估成功");
         } catch (Exception e) {
-            return AjaxResult.error("风险评估失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("风险评估失败: " + e.getMessage());
         }
     }
 
     @Override
     @Transactional
-    public AjaxResult respondToRisk(Long riskId, String mitigationStrategy, String contingencyPlan) {
+    public ServerResponseEntity respondToRisk(Long riskId, String mitigationStrategy, String contingencyPlan) {
         try {
             ProjectRisk risk = projectRiskMapper.selectById(riskId);
             if (risk == null) {
-                return AjaxResult.error("风险不存在");
+                return ServerResponseEntity.showFailMsg("风险不存在");
             }
             
             risk.setResponseStrategy(Integer.valueOf(mitigationStrategy));
@@ -577,9 +577,9 @@ public class ProjectServiceImpl implements ProjectService {
             risk.setUpdateTime(LocalDateTime.now());
             projectRiskMapper.updateById(risk);
             
-            return AjaxResult.success("风险应对策略设置成功");
+            return ServerResponseEntity.success("风险应对策略设置成功");
         } catch (Exception e) {
-            return AjaxResult.error("风险应对失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("风险应对失败: " + e.getMessage());
         }
     }
 
@@ -601,12 +601,12 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public AjaxResult getRiskMatrixAnalysis(Long projectId) {
+    public ServerResponseEntity getRiskMatrixAnalysis(Long projectId) {
         try {
             Map<String, Object> matrix = projectRiskMapper.selectRiskMatrixAnalysis(projectId);
-            return AjaxResult.success(matrix);
+            return ServerResponseEntity.success(matrix);
         } catch (Exception e) {
-            return AjaxResult.error("获取风险矩阵分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取风险矩阵分析失败: " + e.getMessage());
         }
     }
 
@@ -632,62 +632,62 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public AjaxResult getProjectCostAnalysis(Long projectId, String startDate, String endDate) {
+    public ServerResponseEntity getProjectCostAnalysis(Long projectId, String startDate, String endDate) {
         try {
             Map<String, Object> analysis = projectMapper.selectProjectCostAnalysis(projectId, startDate, endDate);
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("获取项目成本分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取项目成本分析失败: " + e.getMessage());
         }
     }
 
     @Override
-    public AjaxResult getProjectPerformanceAnalysis(String startDate, String endDate) {
+    public ServerResponseEntity getProjectPerformanceAnalysis(String startDate, String endDate) {
         try {
             Map<String, Object> analysis = projectMapper.selectProjectPerformanceAnalysis(startDate, endDate);
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("获取项目绩效分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取项目绩效分析失败: " + e.getMessage());
         }
     }
 
     @Override
-    public AjaxResult getProjectResourceAnalysis(Long projectId) {
+    public ServerResponseEntity getProjectResourceAnalysis(Long projectId) {
         try {
             Map<String, Object> analysis = projectResourceMapper.selectProjectResourceAnalysis(projectId);
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("获取项目资源分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取项目资源分析失败: " + e.getMessage());
         }
     }
 
     @Override
-    public AjaxResult getProjectRiskAnalysis(Long projectId) {
+    public ServerResponseEntity getProjectRiskAnalysis(Long projectId) {
         try {
             Map<String, Object> analysis = projectRiskMapper.selectProjectRiskAnalysis(projectId);
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("获取项目风险分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取项目风险分析失败: " + e.getMessage());
         }
     }
 
     @Override
-    public AjaxResult getProjectTeamPerformanceAnalysis(Long projectId) {
+    public ServerResponseEntity getProjectTeamPerformanceAnalysis(Long projectId) {
         try {
             Map<String, Object> analysis = projectTaskMapper.selectTeamPerformanceAnalysis(projectId);
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("获取项目团队绩效分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取项目团队绩效分析失败: " + e.getMessage());
         }
     }
 
     @Override
-    public AjaxResult getProjectDeliverableAnalysis(Long projectId) {
+    public ServerResponseEntity getProjectDeliverableAnalysis(Long projectId) {
         try {
             Map<String, Object> analysis = projectMapper.selectProjectDeliverableAnalysis(projectId);
-            return AjaxResult.success(analysis);
+            return ServerResponseEntity.success(analysis);
         } catch (Exception e) {
-            return AjaxResult.error("获取项目交付物分析失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("获取项目交付物分析失败: " + e.getMessage());
         }
     }
 
@@ -720,7 +720,7 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public AjaxResult exportProjectReport(String startDate, String endDate, Long projectId, String reportType) {
+    public ServerResponseEntity exportProjectReport(String startDate, String endDate, Long projectId, String reportType) {
         try {
             Map<String, Object> reportData = new HashMap<>();
 
@@ -751,7 +751,7 @@ public class ProjectServiceImpl implements ProjectService {
                     reportData = generateComprehensiveReport(startDate, endDate, projectId);
                     break;
                 default:
-                    return AjaxResult.error("不支持的报告类型: " + reportType);
+                    return ServerResponseEntity.showFailMsg("不支持的报告类型: " + reportType);
             }
 
             // 添加报告元数据
@@ -761,11 +761,11 @@ public class ProjectServiceImpl implements ProjectService {
             reportData.put("projectId", projectId);
             reportData.put("generateTime", LocalDateTime.now());
 
-            return AjaxResult.success("报告生成成功", reportData);
+            return ServerResponseEntity.success("200", "报告生成成功", reportData);
         } catch (Exception e) {
             log.error("导出项目报表失败，参数: startDate={}, endDate={}, projectId={}, reportType={}, 错误信息: {}", 
                     startDate, endDate, projectId, reportType, e.getMessage(), e);
-            return AjaxResult.error("导出项目报表失败: " + e.getMessage());
+            return ServerResponseEntity.showFailMsg("导出项目报表失败: " + e.getMessage());
         }
     }
 

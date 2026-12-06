@@ -1,5 +1,51 @@
 import request from '@/utils/request'
 
+export {
+  getCustomerPage as getCustomerList,
+  getCustomerInfo as getCustomerById,
+  addCustomer as createCustomer,
+  getProductPage as getProductList,
+  getProductInfo as getProductById,
+  addProduct as createProduct,
+  getInventoryPage as getInventoryList,
+  getInventoryInfo as getInventoryById,
+  getSupplierPage as getSupplierList,
+  getSupplierInfo as getSupplierById,
+  addSupplier as createSupplier
+}
+
+export function updateCustomerStatus(customerId, status) {
+  return changeCustomerStatus({ customerId, status })
+}
+
+export function updateProductStatus(productId, status) {
+  return changeProductStatus({ productId, status })
+}
+
+export function updateSupplierStatus(supplierId, status) {
+  return changeSupplierStatus({ supplierId, status })
+}
+
+export function getInventoryAlerts() {
+  return request({ url: '/erp/inventory/alerts', method: 'get' })
+}
+
+export function getWarehouses() {
+  return request({ url: '/erp/inventory/warehouses', method: 'get' })
+}
+
+export function adjustProductStock(productId, data) {
+  return request({ url: `/erp/product/stock/${productId}`, method: 'post', data })
+}
+
+export function createStockCheck() {
+  return Promise.reject(new Error('当前后端未实现盘点计划，请使用库存盘点接口提交实际盘点明细'))
+}
+
+export function createStockTransfer() {
+  return Promise.reject(new Error('当前后端未实现调拨单，请使用库存调拨接口提交实际商品和数量'))
+}
+
 // ========================= 客户管理 API =========================
 
 /**
@@ -11,7 +57,7 @@ export function getCustomerPage(params) {
   return request({
     url: '/erp/customer/page',
     method: 'post',
-    data: params
+    params: { ...params, current: params?.current ?? params?.pageNum ?? params?.page, size: params?.size ?? params?.pageSize }
   })
 }
 
@@ -45,7 +91,8 @@ export function addCustomer(data) {
  * @param {Object} data 客户信息
  * @returns {Promise}
  */
-export function updateCustomer(data) {
+export function updateCustomer(idOrData, values) {
+  const data = values ? { ...values, customerId: idOrData } : idOrData
   return request({
     url: '/erp/customer/update',
     method: 'post',
@@ -60,7 +107,7 @@ export function updateCustomer(data) {
  */
 export function deleteCustomer(customerIds) {
   return request({
-    url: `/erp/customer/remove/${customerIds.join(',')}`,
+    url: `/erp/customer/remove/${(Array.isArray(customerIds) ? customerIds : [customerIds]).join(',')}`,
     method: 'post'
   })
 }
@@ -85,7 +132,7 @@ export function changeCustomerStatus(data) {
 export function getCustomerStatistics() {
   return request({
     url: '/erp/customer/statistics',
-    method: 'get'
+    method: 'post'
   })
 }
 
@@ -97,7 +144,7 @@ export function getCustomerStatistics() {
 export function getCustomerFollowup(customerId) {
   return request({
     url: `/erp/customer/followup/${customerId}`,
-    method: 'get'
+    method: 'post'
   })
 }
 
@@ -112,7 +159,7 @@ export function getProductPage(params) {
   return request({
     url: '/erp/product/page',
     method: 'post',
-    data: params
+    params: { ...params, current: params?.current ?? params?.pageNum ?? params?.page, size: params?.size ?? params?.pageSize }
   })
 }
 
@@ -146,7 +193,8 @@ export function addProduct(data) {
  * @param {Object} data 产品信息
  * @returns {Promise}
  */
-export function updateProduct(data) {
+export function updateProduct(idOrData, values) {
+  const data = values ? { ...values, productId: idOrData } : idOrData
   return request({
     url: '/erp/product/update',
     method: 'post',
@@ -161,7 +209,7 @@ export function updateProduct(data) {
  */
 export function deleteProduct(productIds) {
   return request({
-    url: `/erp/product/remove/${productIds.join(',')}`,
+    url: `/erp/product/remove/${(Array.isArray(productIds) ? productIds : [productIds]).join(',')}`,
     method: 'post'
   })
 }
@@ -187,7 +235,7 @@ export function changeProductStatus(data) {
 export function getProductInventory(productId) {
   return request({
     url: `/erp/product/inventory/${productId}`,
-    method: 'get'
+    method: 'post'
   })
 }
 
@@ -213,7 +261,7 @@ export function getInventoryPage(params) {
   return request({
     url: '/erp/inventory/page',
     method: 'post',
-    data: params
+    params: { ...params, current: params?.current ?? params?.pageNum ?? params?.page, size: params?.size ?? params?.pageSize }
   })
 }
 
@@ -301,7 +349,7 @@ export function getInventoryStatistics(params) {
 export function getInventoryHistory(productId, params) {
   return request({
     url: `/erp/inventory/history/${productId}`,
-    method: 'get',
+    method: 'post',
     params
   })
 }
@@ -317,7 +365,7 @@ export function getSupplierPage(params) {
   return request({
     url: '/erp/supplier/page',
     method: 'post',
-    data: params
+    params: { ...params, current: params?.current ?? params?.pageNum ?? params?.page, size: params?.size ?? params?.pageSize }
   })
 }
 
@@ -351,7 +399,8 @@ export function addSupplier(data) {
  * @param {Object} data 供应商信息
  * @returns {Promise}
  */
-export function updateSupplier(data) {
+export function updateSupplier(idOrData, values) {
+  const data = values ? { ...values, supplierId: idOrData } : idOrData
   return request({
     url: '/erp/supplier/update',
     method: 'post',
@@ -366,7 +415,7 @@ export function updateSupplier(data) {
  */
 export function deleteSupplier(supplierIds) {
   return request({
-    url: `/erp/supplier/remove/${supplierIds.join(',')}`,
+    url: `/erp/supplier/remove/${(Array.isArray(supplierIds) ? supplierIds : [supplierIds]).join(',')}`,
     method: 'post'
   })
 }

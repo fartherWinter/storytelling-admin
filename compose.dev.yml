@@ -1,0 +1,73 @@
+name: storytelling-dev
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: storytelling
+      MYSQL_USER: storytelling
+      MYSQL_PASSWORD: ${STORYTELLING_DB_PASSWORD:?Run scripts/Start-Dev.ps1 first}
+      MYSQL_ROOT_PASSWORD: ${STORYTELLING_DB_ROOT_PASSWORD:?Run scripts/Start-Dev.ps1 first}
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u storytelling storytelling -e 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${STORYTELLING_REDIS_PASSWORD:?Run scripts/Start-Dev.ps1 first}
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - redis-data:/data
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: storytelling
+      RABBITMQ_DEFAULT_PASS: ${STORYTELLING_RABBITMQ_PASSWORD:?Run scripts/Start-Dev.ps1 first}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  mongodb:
+    image: mongo:7.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: storytelling
+      MONGO_INITDB_ROOT_PASSWORD: ${STORYTELLING_MONGODB_PASSWORD:?Run scripts/Start-Dev.ps1 first}
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - mongodb-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  mongodb-data:
