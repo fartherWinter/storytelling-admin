@@ -79,12 +79,12 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu>
 
     @Override
     public Set<String> selectMenuPermsByUserId(Long userId) {
-        return null;
+        return new java.util.HashSet<>(sysMenuMapper.selectMenuPermsByUserId(userId));
     }
 
     @Override
     public Set<String> selectMenuPermsByRoleId(Long roleId) {
-        return null;
+        return new java.util.HashSet<>(sysMenuMapper.selectMenuPermsByRoleId(roleId));
     }
 
     @Override

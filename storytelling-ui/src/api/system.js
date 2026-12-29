@@ -1,5 +1,11 @@
 import request from '@/utils/request'
 
+const standalone = import.meta.env.VITE_ACCEPTANCE === 'true'
+const users = standalone ? '/system/user' : '/sys/sysUser'
+const roles = standalone ? '/system/role' : '/sys/role'
+const menus = standalone ? '/system/menu' : '/sys/menu'
+const detail = standalone ? 'info' : 'getInfo'
+
 export { getUserPage as getUserList, getUserInfo as getUserById, addUser as createUser }
 
 export function updateUserStatus(userId, status) {
@@ -7,11 +13,11 @@ export function updateUserStatus(userId, status) {
 }
 
 export function getPostList(params) {
-  return request({ url: '/sys/sysUser/postTree', method: 'post', params })
+  return request({ url: `${users}/postTree`, method: 'post', params })
 }
 
 export function getRoleList(params) {
-  return request({ url: '/sys/sysUser/roleTree', method: 'post', params })
+  return request({ url: `${users}/roleTree`, method: 'post', params })
 }
 
 export function assignUserRoles(userId, roleIds) {
@@ -27,7 +33,7 @@ export function assignUserRoles(userId, roleIds) {
  */
 export function getUserPage(params) {
   return request({
-    url: '/sys/sysUser/page',
+    url: `${users}/page`,
     method: 'post',
     params: { ...params, current: params?.current ?? params?.pageNum ?? params?.page, size: params?.size ?? params?.pageSize }
   })
@@ -40,7 +46,7 @@ export function getUserPage(params) {
  */
 export function getUserInfo(userId) {
   return request({
-    url: `/sys/sysUser/getInfo/${userId}`,
+    url: `${users}/${detail}/${userId}`,
     method: 'post'
   })
 }
@@ -52,7 +58,7 @@ export function getUserInfo(userId) {
  */
 export function addUser(data) {
   return request({
-    url: '/sys/sysUser/add',
+    url: `${users}/add`,
     method: 'post',
     data
   })
@@ -66,7 +72,7 @@ export function addUser(data) {
 export function updateUser(idOrData, values) {
   const data = values ? { ...values, userId: idOrData } : idOrData
   return request({
-    url: '/sys/sysUser/update',
+    url: `${users}/update`,
     method: 'post',
     data
   })
@@ -79,7 +85,7 @@ export function updateUser(idOrData, values) {
  */
 export function deleteUser(userIds) {
   return request({
-    url: `/sys/sysUser/remove/${(Array.isArray(userIds) ? userIds : [userIds]).join(',')}`,
+    url: `${users}/remove/${(Array.isArray(userIds) ? userIds : [userIds]).join(',')}`,
     method: 'post'
   })
 }
@@ -91,24 +97,14 @@ export function deleteUser(userIds) {
  */
 export function changeUserStatus(data) {
   return request({
-    url: '/sys/sysUser/changeStatus',
+    url: `${users}/changeStatus`,
     method: 'post',
     data
   })
 }
 
-/**
- * 重置用户密码
- * @param {Number} userId 用户ID
- * @param {String} password 新密码
- * @returns {Promise}
- */
-export function resetUserPassword(userId, password) {
-  return request({
-    url: '/system/user/resetPassword',
-    method: 'post',
-    data: { userId, password }
-  })
+export function resetUserPassword(userName, password) {
+  return request.post(`${users}/resetPwd`, new URLSearchParams({ userName, password }))
 }
 
 /**
@@ -151,107 +147,16 @@ export function updateUserPassword(oldPassword, newPassword) {
 
 // ========================= 角色管理 API =========================
 
-/**
- * 角色分页查询
- * @param {Object} params 查询参数
- * @returns {Promise}
- */
-export function getRolePage(params) {
-  return request({
-    url: '/system/role/page',
-    method: 'post',
-    data: params
-  })
-}
-
-/**
- * 获取角色详情
- * @param {Number} roleId 角色ID
- * @returns {Promise}
- */
-export function getRoleInfo(roleId) {
-  return request({
-    url: `/system/role/info/${roleId}`,
-    method: 'post'
-  })
-}
-
-/**
- * 新增角色
- * @param {Object} data 角色信息
- * @returns {Promise}
- */
-export function addRole(data) {
-  return request({
-    url: '/system/role/add',
-    method: 'post',
-    data
-  })
-}
-
-/**
- * 修改角色
- * @param {Object} data 角色信息
- * @returns {Promise}
- */
-export function updateRole(data) {
-  return request({
-    url: '/system/role/update',
-    method: 'post',
-    data
-  })
-}
-
-/**
- * 删除角色
- * @param {Array} roleIds 角色ID数组
- * @returns {Promise}
- */
-export function deleteRole(roleIds) {
-  return request({
-    url: `/system/role/remove/${roleIds.join(',')}`,
-    method: 'post'
-  })
-}
-
-/**
- * 修改角色状态
- * @param {Object} data 角色状态信息
- * @returns {Promise}
- */
-export function changeRoleStatus(data) {
-  return request({
-    url: '/system/role/changeStatus',
-    method: 'post',
-    data
-  })
-}
-
-/**
- * 获取角色菜单权限
- * @param {Number} roleId 角色ID
- * @returns {Promise}
- */
-export function getRoleMenus(roleId) {
-  return request({
-    url: `/system/role/menus/${roleId}`,
-    method: 'get'
-  })
-}
-
-/**
- * 分配角色菜单权限
- * @param {Number} roleId 角色ID
- * @param {Array} menuIds 菜单ID数组
- * @returns {Promise}
- */
-export function assignRoleMenus(roleId, menuIds) {
-  return request({
-    url: '/system/role/assignMenus',
-    method: 'post',
-    data: { roleId, menuIds }
-  })
-}
+export const getRolePage = params => request.post(`${roles}/page`, null, { params })
+export const getRoleInfo = id => request.post(`${roles}/${detail}/${id}`)
+export const addRole = data => request.post(`${roles}/add`, data)
+export const updateRole = data => request.post(`${roles}/${standalone ? 'update' : 'edit'}`, data)
+export const deleteRole = ids => request.post(`${roles}/remove/${[ids].flat().join(',')}`)
+export const changeRoleStatus = data => request.post(`${roles}/changeStatus`, data)
+export const getRoleMenus = id => request.post(`${menus}/roleMenuTreeselect/${id}`)
+export const getRoleDepts = id => request.post(`${standalone ? '/system' : '/sys'}/dept/roleDeptTreeselect/${id}`)
+export const assignRoleMenus = (roleId, menuIds) => getRoleInfo(roleId)
+  .then(({ data }) => updateRole({ ...data, menuIds }))
 
 // ========================= 菜单管理 API =========================
 
@@ -324,8 +229,8 @@ export function deleteMenu(menuId) {
  */
 export function getMenuTree() {
   return request({
-    url: '/system/menu/tree',
-    method: 'get'
+    url: `${menus}/treeselect`,
+    method: 'post'
   })
 }
 
@@ -411,7 +316,7 @@ export function deleteDept(deptId) {
  */
 export function getDeptTree() {
   return request({
-    url: '/sys/sysUser/deptTree',
+    url: `${users}/deptTree`,
     method: 'post'
   })
 }

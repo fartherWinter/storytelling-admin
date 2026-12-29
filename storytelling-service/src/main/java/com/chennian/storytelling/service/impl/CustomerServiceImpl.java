@@ -10,11 +10,7 @@ import com.chennian.storytelling.bean.model.SalesOrderItem;
 import com.chennian.storytelling.bean.vo.CustomerFollowupVO;
 import com.chennian.storytelling.bean.vo.CustomerStatisticsVO;
 import com.chennian.storytelling.bean.vo.MobileCustomerVO;
-import com.chennian.storytelling.common.enums.CustomerFollowupTypeEnum;
-import com.chennian.storytelling.common.enums.CustomerLevelEnum;
-import com.chennian.storytelling.common.enums.CustomerRegionEnum;
-import com.chennian.storytelling.common.enums.CustomerTypeEnum;
-import com.chennian.storytelling.common.enums.MonthEnum;
+import com.chennian.storytelling.common.exception.ServiceException;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.dao.CustomerMapper;
 import com.chennian.storytelling.dao.SalesOrderMapper;
@@ -77,7 +73,7 @@ public class CustomerServiceImpl extends ServiceImpl<CustomerMapper, Customer> i
             }
         }
         // 按创建时间降序排序
-        queryWrapper.orderByDesc(Customer::getCreateTime);
+        queryWrapper.orderByDesc(Customer::getCreateTime, Customer::getCustomerId);
         return page(page, queryWrapper);
     }
 
@@ -143,173 +139,46 @@ public class CustomerServiceImpl extends ServiceImpl<CustomerMapper, Customer> i
      * @return 统计数据
      */
     @Override
+    @Transactional(readOnly = true)
     public CustomerStatisticsVO getCustomerStatistics() {
-        CustomerStatisticsVO statistics = new CustomerStatisticsVO();
-        
-        // 客户总数
-        statistics.setTotalCustomers(count());
-        
-        // 本月新增客户数（模拟数据）
-        statistics.setNewCustomersThisMonth(15);
-        
-        // 活跃客户数（模拟数据）
-        statistics.setActiveCustomers(42);
-        
-        // 客户类型分布
-        Map<String, Integer> typeDistribution = new HashMap<>();
-        for (CustomerTypeEnum type : CustomerTypeEnum.values()) {
-            typeDistribution.put(type.getName(), CustomerTypeEnum.getDistributionCount(type));
-        }
-        statistics.setCustomerTypeDistribution(typeDistribution);
-        
-        // 客户等级分布
-        Map<String, Integer> levelDistribution = new HashMap<>();
-        for (CustomerLevelEnum level : CustomerLevelEnum.values()) {
-            levelDistribution.put(level.getName(), CustomerLevelEnum.getDistributionCount(level));
-        }
-        statistics.setCustomerLevelDistribution(levelDistribution);
-        
-        // 客户地区分布
-        Map<String, Integer> regionDistribution = new HashMap<>();
-        for (CustomerRegionEnum region : CustomerRegionEnum.values()) {
-            regionDistribution.put(region.getName(), CustomerRegionEnum.getDistributionCount(region));
-        }
-        statistics.setCustomerRegionDistribution(regionDistribution);
-        
-        // 客户消费金额统计（模拟数据）
-        statistics.setTotalSalesAmount(new BigDecimal("1250000.00"));
-        
-        // 月度客户增长趋势
-        List<Map<String, Object>> growthTrend = new ArrayList<>();
-        for (MonthEnum month : MonthEnum.values()) {
-            Map<String, Object> monthData = new HashMap<>();
-            monthData.put("month", month.getName());
-            monthData.put("count", month.getGrowthCount());
-            growthTrend.add(monthData);
-        }
-        statistics.setMonthlyGrowthTrend(growthTrend);
-        
-        // 客户跟进统计
-        Map<String, Integer> followupStats = new HashMap<>();
-        for (CustomerFollowupTypeEnum type : CustomerFollowupTypeEnum.values()) {
-            followupStats.put(type.getName(), CustomerFollowupTypeEnum.getDistributionCount(type));
-        }
-        statistics.setFollowupStatistics(followupStats);
-        
+        CustomerStatisticsVO statistics = customerMapper.statistics();
+        statistics.setCustomerTypeDistribution(counts(customerMapper.typeCounts()));
+        statistics.setCustomerLevelDistribution(counts(customerMapper.levelCounts()));
+        statistics.setMonthlyGrowthTrend(customerMapper.monthlyGrowth());
+        statistics.setFollowupStatistics(counts(customerMapper.followupCounts()));
+        // The local customer schema has no separate region or sales ledger.
+        statistics.setCustomerRegionDistribution(Map.of());
         return statistics;
     }
 
-    /**
-     * 获取客户分布数据
-     * @return 客户分布数据
-     */
-    @Override
-    public Map<String, Object> getCustomerDistribution() {
-        Map<String, Object> result = new HashMap<>();
-        
-        // 获取地区分布数据
-        List<Map<String, Object>> regionData = new ArrayList<>();
-        int totalCustomers = 0;
-        
-        // 遍历所有地区枚举，获取各地区客户数量
-        for (CustomerRegionEnum region : CustomerRegionEnum.values()) {
-            Map<String, Object> regionItem = new HashMap<>();
-            int count = CustomerRegionEnum.getDistributionCount(region);
-            
-            regionItem.put("name", region.getName());
-            regionItem.put("code", region.getCode());
-            regionItem.put("value", count);
-            regionItem.put("description", region.getDescription());
-            
-            regionData.add(regionItem);
-            totalCustomers += count;
-        }
-        
-        // 计算各地区占比
-        for (Map<String, Object> region : regionData) {
-            int value = (int) region.get("value");
-            double percentage = totalCustomers > 0 ? (double) value / totalCustomers * 100 : 0;
-            // 保留两位小数
-            region.put("percentage", Math.round(percentage * 100) / 100.0);
-        }
-        
-        // 按客户数量降序排序
-        regionData.sort((a, b) -> Integer.compare((int) b.get("value"), (int) a.get("value")));
-        
-        result.put("regions", regionData);
-        result.put("total", totalCustomers);
-        
-        return result;
-    }
-    
-    /**
-     * 获取客户跟进记录
-     * @param customerId 客户ID
-     * @return 跟进记录列表
-     */
-    @Override
-    public List<CustomerFollowupVO> getFollowupRecords(Long customerId) {
-        // 模拟数据，实际应该从数据库查询
-        List<CustomerFollowupVO> records = new ArrayList<>();
-        
-        // 获取客户信息
-        Customer customer = getById(customerId);
-        if (customer == null) {
-            return records;
-        }
-        
-        // 模拟几条跟进记录
-        CustomerFollowupVO record1 = new CustomerFollowupVO();
-        record1.setFollowupId(1L);
-        record1.setCustomerId(customerId);
-        record1.setCustomerName(customer.getCustomerName());
-        // 电话
-        record1.setFollowupType("1");
-        record1.setFollowupContent("询问产品使用情况");
-        record1.setFollowupResult("客户反馈良好，有新需求");
-        record1.setFollowupPerson("张三");
-        record1.setFollowupTime(new Date());
-        // 一周后
-        record1.setNextFollowupTime(new Date(System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000));
-        record1.setRemark("需要准备新方案");
-        record1.setCreateBy("admin");
-        record1.setCreateTime(new Date());
-        records.add(record1);
-        
-        CustomerFollowupVO record2 = new CustomerFollowupVO();
-        record2.setFollowupId(2L);
-        record2.setCustomerId(customerId);
-        record2.setCustomerName(customer.getCustomerName());
-        // 拜访
-        record2.setFollowupType("3");
-        record2.setFollowupContent("上门拜访，介绍新产品");
-        record2.setFollowupResult("客户对新产品很感兴趣");
-        record2.setFollowupPerson("李四");
-        // 15天前
-        record2.setFollowupTime(new Date(System.currentTimeMillis() - 15 * 24 * 60 * 60 * 1000));
-        // 两周后
-        record2.setNextFollowupTime(new Date(System.currentTimeMillis() + 14 * 24 * 60 * 60 * 1000));
-        record2.setRemark("准备详细方案和报价");
-        record2.setCreateBy("admin");
-        record2.setCreateTime(new Date(System.currentTimeMillis() - 15 * 24 * 60 * 60 * 1000));
-        records.add(record2);
-        
-        return records;
+    private static Map<String, Integer> counts(List<Map<String, Object>> rows) {
+        return rows.stream().collect(Collectors.toMap(row -> (String) row.get("label"),
+                row -> ((Number) row.get("amount")).intValue()));
     }
 
-    /**
-     * 添加客户跟进记录
-     * @param followup 跟进信息
-     * @return 结果
-     */
+    @Override
+    public Map<String, Object> getCustomerDistribution() {
+        return Map.of("total", count(), "regions", List.of());
+    }
+
+    @Override
+    public List<CustomerFollowupVO> getFollowupRecords(Long customerId) {
+        return customerMapper.followups(customerId);
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public int addFollowupRecord(Map<String, Object> followup) {
-        // 实际应该将Map转换为实体对象并保存到数据库
-        // 这里模拟成功添加
-        return 1;
+    public int addFollowupRecord(CustomerFollowupVO followup) {
+        if (followup.getCustomerId() == null || getById(followup.getCustomerId()) == null) {
+            throw new ServiceException("客户不存在");
+        }
+        if (!StringUtils.hasText(followup.getFollowupContent()) || followup.getFollowupContent().length() > 1000
+                || followup.getFollowupType() == null || !followup.getFollowupType().matches("[1-4]")) {
+            throw new ServiceException("请选择跟进方式，并填写不超过 1000 字的跟进内容");
+        }
+        return customerMapper.insertFollowup(followup);
     }
-    
+
     /**
      * 获取移动端客户列表
      * @param params 查询参数，包含keyword、page、size

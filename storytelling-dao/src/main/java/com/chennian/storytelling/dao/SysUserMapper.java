@@ -136,7 +136,17 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     public SysUser checkEmailUnique(String email);
 
 
-    IPage<SysUser> findByPage(IPage<SysUser> page, @Param("params") SysUserSearchBo sysUserSearchBo);
+    IPage<SysUser> findByPage(IPage<SysUser> page, @Param("params") SysUserSearchBo sysUserSearchBo,
+                               @Param("actor") Long actor);
+
+    int countAccessibleUsers(@Param("actor") Long actor, @Param("target") Long target);
+    List<Long> accessibleDepts(@Param("actor") Long actor);
+
+    @org.apache.ibatis.annotations.Select("SELECT post_id FROM sys_user_post WHERE user_id = #{userId} ORDER BY post_id")
+    Long[] selectPostIds(Long userId);
+
+    @org.apache.ibatis.annotations.Select("SELECT role_id FROM sys_user_role WHERE user_id = #{userId} ORDER BY role_id")
+    Long[] selectRoleIds(Long userId);
 
     /**
      * 获取用户信息

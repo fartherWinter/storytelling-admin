@@ -1,0 +1,41 @@
+spring:
+  application:
+    name: storytelling-gateway
+  main:
+    web-application-type: reactive
+  cloud:
+    gateway:
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 120s
+      routes:
+        - id: conference-ws
+          uri: ws://127.0.0.1:${ADMIN_PORT:18085}
+          predicates: [Path=/api/conference/ws/**]
+        - id: conference
+          uri: ${ADMIN_BASE_URL:http://127.0.0.1:18085}
+          predicates: [Path=/api/conference/**]
+        - id: admin
+          uri: ${ADMIN_BASE_URL:http://127.0.0.1:18085}
+          predicates:
+            - Path=/api/sys/**,/api/erp/**
+          filters: [StripPrefix=1]
+        - id: system
+          uri: http://127.0.0.1:${SYSTEM_PORT:18081}
+          predicates: [Path=/api/system/**]
+          filters: [StripPrefix=1]
+        - id: workflow
+          uri: http://127.0.0.1:${WORKFLOW_PORT:18083}
+          predicates: [Path=/api/workflow/**]
+          filters: [StripPrefix=1]
+        - id: report
+          uri: http://127.0.0.1:${REPORT_PORT:18084}
+          predicates: [Path=/api/report/api/**]
+          filters: [StripPrefix=1]
+        - id: mall
+          uri: http://127.0.0.1:${API_PORT:18086}
+          predicates: [Path=/api/mall/**]
+          filters: [StripPrefix=1]
+  sleuth:
+    sampler:
+      probability: 0.0

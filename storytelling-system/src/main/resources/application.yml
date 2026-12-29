@@ -2,7 +2,7 @@
 server:
   port: 8081
   servlet:
-    context-path: /system
+    context-path: /
 
 spring:
   application:
@@ -78,13 +78,6 @@ spring:
             group: DEFAULT_GROUP
             refresh: true
     
-    # 链路追踪配置
-    sleuth:
-      zipkin:
-        base-url: http://localhost:9411
-      sampler:
-        probability: 1.0
-    
     # LoadBalancer配置
     loadbalancer:
       ribbon:
@@ -92,7 +85,7 @@ spring:
 
 # MyBatis-Plus配置
 mybatis-plus:
-  mapper-locations: classpath*:/mapper/**/*.xml
+  mapper-locations: classpath*:/mapper/*Mapper.xml
   type-aliases-package: com.chennian.storytelling.bean.model
   configuration:
     map-underscore-to-camel-case: true
@@ -101,7 +94,7 @@ mybatis-plus:
     jdbc-type-for-null: 'null'
   global-config:
     db-config:
-      id-type: ASSIGN_ID
+      id-type: AUTO
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
@@ -210,3 +203,9 @@ storytelling:
     default-password: 123456
     # 用户默认头像
     default-avatar: /static/images/profile.jpg
+sa-token:
+  token-name: token
+  token-style: jwt
+  is-read-cookie: false
+  timeout: 864000
+  jwt-secret-key: ${SA_TOKEN_JWT_SECRET_KEY}

@@ -172,7 +172,9 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
     @Transactional(rollbackFor = Exception.class)
     public int insertRole(SysRole role) {
         // 新增角色信息
+        role.setRoleId(null);
         sysRoleMapper.insertRole(role);
+        storeDepartments(role);
         //新增角色菜单关联
         return insertRoleMenu(role);
     }
@@ -185,10 +187,8 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
         int rows = 1;
         // 新增用户与角色管理
         List<SysRoleMenu> list = new ArrayList<SysRoleMenu>();
+        if (role.getMenuIds() == null) return rows;
         for (Long menuId : role.getMenuIds()) {
-            if (menuId == 554) {
-                System.out.println("Insert");
-            }
             SysRoleMenu rm = new SysRoleMenu();
             rm.setRoleId(role.getRoleId());
             rm.setMenuId(menuId);
@@ -209,13 +209,17 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int updateRole(SysRole role) {
+        checkRoleAllowed(role);
         sysRoleMapper.updateRole(role);
+        storeDepartments(role);
+        if (role.getMenuIds() == null) return 1;
         sysRoleMenuMapper.deleteRoleMenuByRoleId(role.getRoleId());
         return insertRoleMenu(role);
     }
 
     @Override
     public int updateRoleStatus(SysRole role) {
+        checkRoleAllowed(role);
         return sysRoleMapper.updateRole(role);
     }
 
@@ -223,7 +227,20 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
     @Transactional(rollbackFor = Exception.class)
     public int authDataScope(SysRole role) {
         checkRoleAllowed(role);
+        storeDepartments(role);
         return sysRoleMapper.updateRole(role);
+    }
+
+    private void storeDepartments(SysRole role) {
+        if (role.getDeptIds() == null) return;
+        sysRoleDeptMapper.deleteRoleDeptByRoleId(role.getRoleId());
+        var rows = java.util.Arrays.stream(role.getDeptIds()).distinct().map(id -> {
+            var row = new com.chennian.storytelling.bean.model.SysRoleDept();
+            row.setRoleId(role.getRoleId());
+            row.setDeptId(id);
+            return row;
+        }).toList();
+        if (!rows.isEmpty()) sysRoleDeptMapper.batchRoleDept(rows);
     }
 
     @Override
@@ -256,6 +273,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
     public int deleteRoleByIds(Long[] roleIds) {
         for (Long roleId : roleIds) {
             SysRole role = selectRoleById(roleId);
+            checkRoleAllowed(role);
             if (countUserRoleByRoleId(roleId) > 0) {
                 throw new ServiceException(String.format("%1$s已分配,不能删除", role.getRoleName()));
             }
@@ -270,6 +288,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int deleteAuthUser(SysUserRole userRole) {
+        checkRoleDataScope(userRole.getRoleId());
         return sysUserRoleMapper.delete(
             new LambdaQueryWrapper<SysUserRole>()
                 .eq(SysUserRole::getUserId, userRole.getUserId())
@@ -280,6 +299,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int deleteAuthUsers(Long roleId, Long[] userIds) {
+        checkRoleDataScope(roleId);
         return sysUserRoleMapper.delete(
             new LambdaQueryWrapper<SysUserRole>()
                 .eq(SysUserRole::getRoleId, roleId)
@@ -290,6 +310,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole>
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int insertAuthUsers(Long roleId, Long[] userIds) {
+        checkRoleDataScope(roleId);
         List<SysUserRole> list = new ArrayList<SysUserRole>();
         for (Long userId : userIds) {
             SysUserRole ur = new SysUserRole();

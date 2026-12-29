@@ -23,6 +23,28 @@ import java.util.Map;
  */
 @Mapper
 public interface MallProductReviewMapper extends BaseMapper<MallProductReview> {
+    @Select("SELECT id FROM mall_user WHERE username = #{username} AND status = 1")
+    Long enabledUserId(@Param("username") String username);
+
+    @Select("""
+            SELECT DISTINCT o.id AS orderId, s.product_id AS productId, p.product_name AS productName,
+                            p.main_image AS productImage, o.create_time AS orderTime
+            FROM mall_order o JOIN mall_sub_order s ON s.order_id = o.id
+            JOIN mall_product p ON p.id = s.product_id
+            WHERE o.user_id = #{userId} AND o.status = 3
+              AND NOT EXISTS (SELECT 1 FROM mall_product_review r
+                              WHERE r.order_id = o.id AND r.product_id = s.product_id AND r.user_id = o.user_id)
+            ORDER BY orderTime DESC
+            """)
+    List<Map<String, Object>> reviewableProducts(@Param("userId") Long userId);
+
+    @Select("""
+            SELECT EXISTS (SELECT 1 FROM mall_order o JOIN mall_sub_order s ON o.id = s.order_id
+                WHERE o.user_id = #{userId} AND o.id = #{orderId} AND s.product_id = #{productId} AND o.status = 3
+                  AND NOT EXISTS (SELECT 1 FROM mall_product_review r
+                    WHERE r.order_id = o.id AND r.product_id = s.product_id AND r.user_id = o.user_id))
+            """)
+    boolean isReviewable(@Param("userId") Long userId, @Param("productId") Long productId, @Param("orderId") Long orderId);
 
     @Select("SELECT COUNT(*) > 0 FROM mall_product_review_like WHERE review_id = #{reviewId} AND user_id = #{userId}")
     boolean checkUserLiked(@Param("reviewId") Long reviewId, @Param("userId") Long userId);

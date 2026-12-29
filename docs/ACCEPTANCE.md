@@ -1,0 +1,61 @@
+# Storytelling 一键验收手册
+
+在仓库根目录运行以下命令。脚本等待测试结束并返回退出码；成功和失败都保留当前启动的服务，便于复查。
+
+```powershell
+pwsh -NoProfile -File ./scripts/Run-All.ps1
+```
+
+**环境**：Windows，PowerShell 7.4+，JDK 17+（含 `javac`），Maven，Node.js 20+，npm，Docker Desktop 的 Linux 容器及 Compose。请给 6 个 Java 进程、前端、浏览器、Docker 和 Maven 留出内存。首次运行需要可访问依赖源、Chromium 和镜像仓库；已缓存时可传 `-Offline`。PDF 默认使用 `C:/Windows/Fonts/msyh.ttc,0`，可通过 `REPORT_PDF_FONT` 指定本机中文字体。未安装 Chromium 时可指定 `PLAYWRIGHT_CHANNEL=chrome` 并使用已安装的 Chrome。
+
+**浏览器入口**：[管理端登录](http://127.0.0.1:13000/#/login)。后台账号为 `admin`，首次启动随机生成的密码见 `.local/acceptance/credentials.json` 中的 `AdminPassword`。按网页图片填写验证码。该文件包含数据库等凭据，勿上传或删除。脚本不会在重跑时重置已经修改的账号密码。
+
+| 账号 | 密码字段 | 可体验的功能 |
+|---|---|---|
+| `admin` | `AdminPassword` | 全部验收页面；可创建会议、部署审批、创建模板与导出 |
+| `operator` | `OperatorPassword` | 客户、商品、供应商；查看、加入会议 |
+| `keeper` | `KeeperPassword` | 商品查询、库存出入库、调整、盘点、调拨 |
+| `approver` | `ApproverPassword` | 审批申请、与本人相关的任务、历史和流程图 |
+| `reader` | `ReaderPassword` | 只读报表；本人没有生成记录时列表为空 |
+
+体验库存时先新增一个商品，再入库到 A 仓、调拨到 B 仓，查看历史流水。体验审批时可用两个浏览器会话分别登录管理员和审批员。两位商城买家走[本地短信投递与 API](API_CONTRACT.md)，不从后台表单登录。会议的自动化测试使用浏览器虚拟采集设备，真人体验需授予浏览器麦克风与摄像头权限。
+
+## 常用命令
+
+```powershell
+# 完整复验；本机依赖、镜像和浏览器都已缓存时使用
+pwsh -NoProfile -File ./scripts/Run-All.ps1 -Offline
+# 续跑上次中断或失败的全量任务
+pwsh -NoProfile -File ./scripts/Run-All.ps1 -Resume
+# 构建与启动，不做业务验收
+pwsh -NoProfile -File ./scripts/Start-All.ps1
+# 在当前环境复查指定模块，省去构建/起栈
+pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Inventory'
+# 查看进程和容器；可在运行中使用
+pwsh -NoProfile -File ./scripts/Get-Status.ps1
+# 停止本套应用以及专属容器，保留数据库、导出文件、报告和凭据
+pwsh -NoProfile -File ./scripts/Stop-All.ps1
+```
+
+`Run-All` 和 `Test-All` 默认 `-Module All`，可选 `Smoke,Gateway,Authentication,Conference,ERP,Inventory,Workflow,Mall,Report,Browser`。传多个名称时用一个逗号分隔的字符串。`Workflow` 会重启专属工作流进程验证恢复，`Smoke` 会注销自己的管理员会话；请等脚本结束再进行手工操作。
+
+`-PortOffset 100` 将全部端口加 100。首次配置后的入口从 `.local/acceptance/environment.json` 读取偏移。切换前执行 `Stop-All`，然后用 `Run-All -PortOffset 0` 恢复默认。验收只操作 `storytelling-acceptance`，不停止其它端口占用者，不删除持久卷。开发模式另见 [dev](../dev/README.md)。
+
+## 结果和续跑
+
+`Run-All` 返回 0 表示所选阶段全部成功。构建、基础设施、迁移或启动失败时，依赖它们的检查会停止；运行中的某个业务模块失败时，其余模块继续执行，最后返回非零。`Start-All` 的成功只表示构建和启动完成。`Test-All` 只测当前服务，默认不负责打包、迁移或重启整套应用。
+
+`.local/acceptance/progress.json` 是全量入口的阶段检查点。`-Resume` 对照源文件、POM、前端依赖锁、验收脚本、数据库迁移和端口；若上次未成功、指纹一致、构建产物齐全，就复用成功阶段（前端安装失败时可单独复用已通过的后端构建），再检查容器、迁移和进程。已完成任务或任意源码变化会重新验证。`Test-All` 与 `Start-All` 的结果有独立编号，不覆盖前述检查点。中断时已写的明细仍在运行目录。
+
+| 位置（相对于 `.local/acceptance/`） | 内容 |
+|---|---|
+| `reports/summary.html`、`reports/summary.md` | 最近一次完成的运行、选定阶段、耗时和失败原因 |
+| `reports/results.json`、`api-results.json`、`junit.xml` | 运行 ID、模块断言、分阶段结果；JUnit 用阶段作为测试用例 |
+| `reports/toolchain.json`、`maven-tests.json` | 运行所用版本、各有测试的 Maven 模块统计 |
+| `reports/migration-status.json`、`service-status.json` | 版本校验和及应用、容器就绪情况 |
+| `reports/inventory-concurrency.json`、`browser-results.json` | 并发统计、浏览器操作、截图名、错误与告警 |
+| `reports/remaining-issues.md` | 未完成及失败项目，按运行范围解读 |
+| `runs/<运行 ID>/reports`、`screenshots`、`logs` | 单次运行独立证据；`logs/` 下还有服务正在写入的日志 |
+| `downloads`、`files` | 验收下载样本与报表服务文件；文件名使用独立标识 |
+
+判读时先看 `results.json` 的 `mode`、`modules`、`success`，再进对应运行目录。最近结果中未选模块的专项 JSON 可能为 `null`。如失败，参照[排错手册](TROUBLESHOOTING.md)。

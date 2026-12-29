@@ -11,6 +11,7 @@ import com.chennian.storytelling.bean.model.Product;
 import com.chennian.storytelling.bean.model.SalesOrder;
 import com.chennian.storytelling.bean.vo.HotProductVO;
 import com.chennian.storytelling.bean.vo.MobileProductVO;
+import com.chennian.storytelling.common.exception.ServiceException;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.dao.InventoryMapper;
 import com.chennian.storytelling.dao.ProductMapper;
@@ -66,7 +67,7 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
             }
         }
         // 排序
-        queryWrapper.orderByDesc(Product::getCreateTime);
+        queryWrapper.orderByDesc(Product::getCreateTime, Product::getProductId);
         
         // 执行分页查询
         return productMapper.selectPage(new Page<>(page.getCurrent(), page.getSize()), queryWrapper);
@@ -86,10 +87,9 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int insertProduct(Product product) {
-        // 设置默认状态为正常
-        if (product.getStatus() == null) {
-            product.setStatus(EnableStatusEnum.DISABLED.getCode());
-        }
+        product.setProductId(null);
+        if (product.getStatus() == null) product.setStatus(EnableStatusEnum.ENABLED.getCode());
+        validateProduct(product, true);
         return productMapper.insert(product);
     }
 
@@ -99,7 +99,36 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int updateProduct(Product product) {
-        return productMapper.updateById(product);
+        validateProduct(product, false);
+        if (productMapper.updateById(product) != 1) throw new ServiceException("商品不存在");
+        if (product.getMinStock() != null || product.getMaxStock() != null) {
+            productMapper.refreshAlerts(product.getProductId());
+        }
+        return 1;
+    }
+
+    @Override
+    public List<Map<String, Object>> categories() {
+        return productMapper.categories();
+    }
+
+    private static void validateProduct(Product product, boolean create) {
+        if (!create && product.getProductId() == null) throw new ServiceException("缺少商品 ID");
+        if ((create || product.getProductCode() != null) && !StringUtils.hasText(product.getProductCode())
+                || (create || product.getProductName() != null) && !StringUtils.hasText(product.getProductName())) {
+            throw new ServiceException("请填写商品编码和名称");
+        }
+        if (product.getStatus() != null && !List.of(0, 1).contains(product.getStatus())) {
+            throw new ServiceException("无效的商品状态");
+        }
+        if (product.getPurchasePrice() != null && product.getPurchasePrice().signum() < 0
+                || product.getSalePrice() != null && product.getSalePrice().signum() < 0) {
+            throw new ServiceException("价格不能为负");
+        }
+        if (product.getMinStock() != null && product.getMinStock() < 0
+                || product.getMaxStock() != null && product.getMaxStock() <= (product.getMinStock() == null ? 0 : product.getMinStock())) {
+            throw new ServiceException("库存上限必须大于下限，且下限不能为负");
+        }
     }
 
     /**
@@ -123,7 +152,8 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
         Product updateProduct = new Product();
         updateProduct.setProductId(product.getProductId());
         updateProduct.setStatus(product.getStatus());
-        return productMapper.updateById(updateProduct);
+        if (product.getStatus() == null) throw new ServiceException("缺少商品状态");
+        return updateProduct(updateProduct);
     }
     
     /**
@@ -138,28 +168,15 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
         if (product != null) {
             result.put("product", product);
             
-            // 获取库存信息
-            LambdaQueryWrapper<Inventory> queryWrapper = new LambdaQueryWrapper<>();
-            queryWrapper.eq(Inventory::getProductId, productId);
-            Inventory inventory = inventoryMapper.selectOne(queryWrapper);
-            result.put("inventory", inventory);
-            
-            // 计算库存状态
-            if (inventory != null) {
-                int currentStock = inventory.getQuantity();
-                if (currentStock <= product.getMinStock()) {
-                    result.put("stockStatus", "低库存警告");
-                } else if (currentStock >= product.getMaxStock()) {
-                    result.put("stockStatus", "库存过高");
-                } else {
-                    result.put("stockStatus", "库存正常");
-                }
-            }
+            List<Inventory> rows = inventoryMapper.selectList(new LambdaQueryWrapper<Inventory>()
+                    .eq(Inventory::getProductId, productId).orderByAsc(Inventory::getWarehouseId));
+            result.put("warehouses", rows);
+            result.put("quantity", rows.stream().mapToLong(Inventory::getQuantity).sum());
+            result.put("availableQuantity", rows.stream().mapToLong(Inventory::getAvailableQuantity).sum());
         }
-        
         return result;
     }
-    
+
     /**
      * 获取产品销售记录
      */
@@ -221,14 +238,7 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
             BeanUtils.copyProperties(product, vo);
             
             // 获取库存信息
-            LambdaQueryWrapper<Inventory> inventoryWrapper = new LambdaQueryWrapper<>();
-            inventoryWrapper.eq(Inventory::getProductId, product.getProductId());
-            Inventory inventory = inventoryMapper.selectOne(inventoryWrapper);
-            if (inventory != null) {
-                vo.setStock(inventory.getQuantity());
-            } else {
-                vo.setStock(0);
-            }
+            vo.setStock(inventoryMapper.totalStock(product.getProductId()));
             
             // 设置简短描述
             if (product.getRemark() != null && product.getRemark().length() > 50) {
@@ -267,14 +277,7 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
         BeanUtils.copyProperties(product, vo);
         
         // 获取库存信息
-        LambdaQueryWrapper<Inventory> inventoryWrapper = new LambdaQueryWrapper<>();
-        inventoryWrapper.eq(Inventory::getProductId, productId);
-        Inventory inventory = inventoryMapper.selectOne(inventoryWrapper);
-        if (inventory != null) {
-            vo.setStock(inventory.getQuantity());
-        } else {
-            vo.setStock(0);
-        }
+        vo.setStock(inventoryMapper.totalStock(productId));
         
         // 设置简短描述
         vo.setBriefDescription(product.getRemark());
@@ -295,25 +298,10 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
      */
     @Override
     public Integer getInventoryAlertCount() {
-        int count = 0;
-        
-        // 获取所有产品
-        List<Product> products = list();
-        for (Product product : products) {
-            // 获取产品库存
-            LambdaQueryWrapper<Inventory> queryWrapper = new LambdaQueryWrapper<>();
-            queryWrapper.eq(Inventory::getProductId, product.getProductId());
-            Inventory inventory = inventoryMapper.selectOne(queryWrapper);
-            
-            // 检查是否低于最小库存
-            if (inventory != null && inventory.getQuantity() <= product.getMinStock()) {
-                count++;
-            }
-        }
-        
-        return count;
+        return Math.toIntExact(inventoryMapper.selectCount(new LambdaQueryWrapper<Inventory>()
+                .eq(Inventory::getStatus, "1")));
     }
-    
+
     /**
      * 获取热销产品数据
      * @param params 查询参数，可包含limit限制返回数量
@@ -334,10 +322,7 @@ public class ProductServiceImpl extends ServiceImpl<ProductMapper, Product> impl
             vo.setImageUrl((String) map.get("imageUrl"));
             // 查询库存
             if (vo.getProductId() != null) {
-                LambdaQueryWrapper<Inventory> queryWrapper = new LambdaQueryWrapper<>();
-                queryWrapper.eq(Inventory::getProductId, vo.getProductId());
-                Inventory inventory = inventoryMapper.selectOne(queryWrapper);
-                vo.setStock(inventory != null ? inventory.getQuantity() : 0);
+                vo.setStock(inventoryMapper.totalStock(vo.getProductId()));
             } else {
                 vo.setStock(0);
             }

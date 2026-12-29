@@ -1,5 +1,6 @@
 <template>
-  <div class="report-center-container">
+  <ReportWorkspace v-if="independent" />
+  <div v-else class="report-center-container">
     <el-card class="box-card">
       <template #header>
         <div class="card-header">
@@ -149,10 +150,14 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import axios from 'axios'
+import ReportWorkspace from './ReportWorkspace.vue'
 
 export default {
   name: 'ReportCenter',
+  components: { ReportWorkspace },
   setup() {
+    const independent = import.meta.env.VITE_ACCEPTANCE === 'true'
+    if (independent) return { independent }
     // 报表表单数据
     const reportForm = reactive({
       templateId: '',
@@ -409,6 +414,7 @@ export default {
     }
     
     return {
+      independent,
       reportForm,
       chartForm,
       templateOptions,

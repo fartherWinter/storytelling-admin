@@ -39,7 +39,9 @@ public class PdfExporter {
         document.open();
         
         // 添加标题
-        Font titleFont = new Font(Font.FontFamily.HELVETICA, 18, Font.BOLD);
+        String path = System.getenv().getOrDefault("REPORT_PDF_FONT", "C:/Windows/Fonts/msyh.ttc,0");
+        var base = com.itextpdf.text.pdf.BaseFont.createFont(path, "Identity-H", true);
+        Font titleFont = new Font(base, 18, Font.BOLD);
         Paragraph title = new Paragraph(template.getTemplateName(), titleFont);
         title.setAlignment(Element.ALIGN_CENTER);
         title.setSpacingAfter(20);
@@ -47,7 +49,7 @@ public class PdfExporter {
         
         // 添加描述（如果有）
         if (template.getDescription() != null && !template.getDescription().isEmpty()) {
-            Font descFont = new Font(Font.FontFamily.HELVETICA, 12, Font.ITALIC);
+            Font descFont = new Font(base, 12, Font.ITALIC);
             Paragraph desc = new Paragraph(template.getDescription(), descFont);
             desc.setAlignment(Element.ALIGN_CENTER);
             desc.setSpacingAfter(20);
@@ -62,7 +64,7 @@ public class PdfExporter {
         table.setWidthPercentage(100);
         
         // 设置表头
-        Font headerFont = new Font(Font.FontFamily.HELVETICA, 12, Font.BOLD, BaseColor.WHITE);
+        Font headerFont = new Font(base, 12, Font.BOLD, BaseColor.WHITE);
         for (String column : columns) {
             PdfPCell cell = new PdfPCell(new Phrase(column, headerFont));
             cell.setBackgroundColor(BaseColor.DARK_GRAY);
@@ -72,7 +74,7 @@ public class PdfExporter {
         }
         
         // 填充数据
-        Font dataFont = new Font(Font.FontFamily.HELVETICA, 10);
+        Font dataFont = new Font(base, 10);
         for (Map<String, Object> rowData : data) {
             for (String column : columns) {
                 Object value = rowData.get(column);
@@ -87,7 +89,7 @@ public class PdfExporter {
         
         // 添加页脚
         Paragraph footer = new Paragraph("报表生成时间: " + new java.util.Date(), 
-                new Font(Font.FontFamily.HELVETICA, 8));
+                new Font(base, 8));
         footer.setAlignment(Element.ALIGN_RIGHT);
         document.add(footer);
         
@@ -104,18 +106,6 @@ public class PdfExporter {
      * @return 列名列表
      */
     private static List<String> parseColumnConfig(String columnConfig) {
-        // 这里简化处理，实际应解析JSON配置
-        // 如果没有配置，使用默认列
-        if (columnConfig == null || columnConfig.isEmpty()) {
-            List<String> defaultColumns = new ArrayList<>();
-            defaultColumns.add("id");
-            defaultColumns.add("name");
-            defaultColumns.add("value");
-            defaultColumns.add("date");
-            return defaultColumns;
-        }
-        
-        // TODO: 解析JSON配置获取列名列表
-        return new ArrayList<>();
+        return List.of(columnConfig.split(","));
     }
 }

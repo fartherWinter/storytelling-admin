@@ -1,5 +1,6 @@
 package com.chennian.storytelling.system.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.chennian.storytelling.common.annotation.EventTrack;
 import com.chennian.storytelling.common.enums.BusinessType;
 import com.chennian.storytelling.common.enums.ModelType;
@@ -47,13 +48,14 @@ public class SystemRoleController {
      * 分页查询角色列表
      */
     @PostMapping("/page")
+    @SaCheckPermission("system:role:list")
     @Operation(summary = "角色列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "角色列表")
     public ServerResponseEntity<IPage<SysRole>> page(SysRole sysRole, PageParam<SysRole> page) {
-        IPage<SysRole> rolePage = sysRoleService.page(page, new QueryWrapper<SysRole>()
+        IPage<SysRole> rolePage = sysRoleService.page(page, new QueryWrapper<SysRole>().eq("del_flag", "0")
                 .like(sysRole.getRoleName() != null, "role_name", sysRole.getRoleName())
                 .like(sysRole.getRoleKey() != null, "role_key", sysRole.getRoleKey())
-                .eq(sysRole.getStatus() != null, "status", sysRole.getStatus()).orderByAsc("role_sort"));
+                .eq(org.springframework.util.StringUtils.hasText(sysRole.getStatus()), "status", sysRole.getStatus()).orderByAsc("role_sort"));
         return ServerResponseEntity.success(rolePage);
     }
 
@@ -61,6 +63,7 @@ public class SystemRoleController {
      * 获取角色详细信息
      */
     @PostMapping("/info/{roleId}")
+    @SaCheckPermission("system:role:query")
     @Operation(summary = "角色详情")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "角色详情")
     public ServerResponseEntity<SysRole> info(@PathVariable("roleId") Long roleId) {
@@ -72,6 +75,7 @@ public class SystemRoleController {
      * 新增角色
      */
     @PostMapping("/add")
+    @SaCheckPermission("system:role:add")
     @Operation(summary = "新增角色")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, description = "新增角色")
     public ServerResponseEntity<Integer> add(@Validated @RequestBody SysRole sysRole) {
@@ -90,6 +94,7 @@ public class SystemRoleController {
      * 修改角色
      */
     @PostMapping("/update")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "修改角色")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "修改角色")
     public ServerResponseEntity<Integer> update(@RequestBody SysRole sysRole) {
@@ -108,6 +113,7 @@ public class SystemRoleController {
      * 删除角色
      */
     @PostMapping("/remove/{roleIds}")
+    @SaCheckPermission("system:role:remove")
     @Operation(summary = "删除角色")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.DELETE, description = "删除角色")
     public ServerResponseEntity<Integer> remove(@PathVariable("roleIds") Long[] roleIds) {
@@ -119,6 +125,7 @@ public class SystemRoleController {
      * 状态修改
      */
     @PostMapping("/changeStatus")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "角色状态修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "角色状态修改")
     public ServerResponseEntity<Integer> changeStatus(@RequestBody SysRole sysRole) {
@@ -131,6 +138,7 @@ public class SystemRoleController {
      * 获取角色选择框列表
      */
     @PostMapping("/optionselect")
+    @SaCheckPermission("system:role:list")
     @Operation(summary = "角色选择框列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "角色选择框列表")
     public ServerResponseEntity<List<SysRole>> optionselect() {
@@ -142,6 +150,7 @@ public class SystemRoleController {
      * 查询已分配用户角色列表
      */
     @PostMapping("/authUser/allocatedList")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "查询已分配用户角色列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "查询已分配用户角色列表")
     public ServerResponseEntity<IPage> allocatedList(SysRole sysRole, PageParam page) {
@@ -152,6 +161,7 @@ public class SystemRoleController {
      * 查询未分配用户角色列表
      */
     @PostMapping("/authUser/unallocatedList")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "查询未分配用户角色列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "查询未分配用户角色列表")
     public ServerResponseEntity<IPage> unallocatedList(SysRole sysRole, PageParam page) {
@@ -162,6 +172,7 @@ public class SystemRoleController {
      * 取消授权用户
      */
     @PostMapping("/authUser/cancel")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "取消授权用户")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.GRANT, description = "取消授权用户")
     public ServerResponseEntity<Integer> cancelAuthUser(@RequestParam Long roleId, @RequestParam Long userId) {
@@ -176,6 +187,7 @@ public class SystemRoleController {
      * 批量取消授权用户
      */
     @PostMapping("/authUser/cancelAll")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "批量取消授权用户")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.GRANT, description = "批量取消授权用户")
     public ServerResponseEntity<Integer> cancelAuthUserAll(@RequestParam Long roleId, @RequestParam Long[] userIds) {
@@ -187,6 +199,7 @@ public class SystemRoleController {
      * 批量选择用户授权
      */
     @PostMapping("/authUser/selectAll")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "批量选择用户授权")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.GRANT, description = "批量选择用户授权")
     public ServerResponseEntity<Integer> selectAuthUserAll(@RequestParam Long roleId, @RequestParam Long[] userIds) {
@@ -198,6 +211,7 @@ public class SystemRoleController {
      * 获取角色菜单权限
      */
     @PostMapping("/menuTreeselect/{roleId}")
+    @SaCheckPermission("system:role:list")
     @Operation(summary = "获取角色菜单权限")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "获取角色菜单权限")
     public ServerResponseEntity<List<Long>> roleMenuTreeselect(@PathVariable("roleId") Long roleId) {
@@ -210,6 +224,7 @@ public class SystemRoleController {
      * 修改保存角色权限
      */
     @PostMapping("/authDataScope")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "修改保存角色权限")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "修改保存角色权限")
     public ServerResponseEntity<Integer> authDataScope(@RequestBody SysRole role) {

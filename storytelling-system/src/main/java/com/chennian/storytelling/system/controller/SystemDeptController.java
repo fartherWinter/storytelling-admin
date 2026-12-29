@@ -1,5 +1,6 @@
 package com.chennian.storytelling.system.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.chennian.storytelling.common.annotation.EventTrack;
 import com.chennian.storytelling.common.enums.BusinessType;
 import com.chennian.storytelling.common.enums.ModelType;
@@ -40,6 +41,7 @@ public class SystemDeptController {
      * 获取部门列表
      */
     @PostMapping("/list")
+    @SaCheckPermission("system:dept:list")
     @Operation(summary = "部门列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "部门列表")
     public ServerResponseEntity<List<SysDept>> list(SysDept sysDept) {
@@ -51,6 +53,7 @@ public class SystemDeptController {
      * 查询部门列表（排除节点）
      */
     @PostMapping("/list/exclude/{deptId}")
+    @SaCheckPermission("system:dept:list")
     @Operation(summary = "查询部门列表（排除节点）")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "查询部门列表（排除节点）")
     public ServerResponseEntity<List<SysDept>> excludeChild(@PathVariable(value = "deptId", required = false) Long deptId) {
@@ -63,6 +66,7 @@ public class SystemDeptController {
      * 根据部门编号获取详细信息
      */
     @PostMapping("/info/{deptId}")
+    @SaCheckPermission("system:dept:query")
     @Operation(summary = "部门详情")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "部门详情")
     public ServerResponseEntity<SysDept> info(@PathVariable Long deptId) {
@@ -74,6 +78,7 @@ public class SystemDeptController {
      * 获取部门下拉树列表
      */
     @PostMapping("/treeselect")
+    @SaCheckPermission("system:dept:list")
     @Operation(summary = "部门下拉树列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "部门下拉树列表")
     public ServerResponseEntity<List<TreeSelect>> treeselect(SysDept sysDept) {
@@ -86,6 +91,7 @@ public class SystemDeptController {
      * 加载对应角色部门列表树
      */
     @PostMapping("/roleDeptTreeselect/{roleId}")
+    @SaCheckPermission("system:dept:list")
     @Operation(summary = "加载对应角色部门列表树")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "加载对应角色部门列表树")
     public ServerResponseEntity<Object> roleDeptTreeselect(@PathVariable("roleId") Long roleId) {
@@ -103,6 +109,7 @@ public class SystemDeptController {
      * 新增部门
      */
     @PostMapping("/add")
+    @SaCheckPermission("system:dept:add")
     @Operation(summary = "新增部门")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, description = "新增部门")
     public ServerResponseEntity<Integer> add(@Validated @RequestBody SysDept sysDept) {
@@ -119,6 +126,7 @@ public class SystemDeptController {
      * 修改部门
      */
     @PostMapping("/update")
+    @SaCheckPermission("system:dept:edit")
     @Operation(summary = "修改部门")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "修改部门")
     public ServerResponseEntity<Integer> update(@RequestBody SysDept sysDept) {
@@ -140,6 +148,7 @@ public class SystemDeptController {
      * 删除部门
      */
     @PostMapping("/remove/{deptId}")
+    @SaCheckPermission("system:dept:remove")
     @Operation(summary = "删除部门")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.DELETE, description = "删除部门")
     public ServerResponseEntity<Integer> remove(@PathVariable Long deptId) {
@@ -158,6 +167,7 @@ public class SystemDeptController {
      * 状态修改
      */
     @PostMapping("/changeStatus")
+    @SaCheckPermission("system:dept:edit")
     @Operation(summary = "部门状态修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "部门状态修改")
     public ServerResponseEntity<Integer> changeStatus(@RequestBody SysDept sysDept) {

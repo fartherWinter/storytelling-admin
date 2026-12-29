@@ -133,4 +133,14 @@ public class Inventory implements Serializable {
     private Integer transferQuantity;
     @TableField(exist = false)
     private Long targetWarehouseId;
+    @TableField(exist = false)
+    private String warehouseName;
+    @TableField(exist = false)
+    private String productCode;
+    @TableField(exist = false)
+    private String productName;
+    @TableField(exist = false)
+    private Integer minStock;
+    @TableField(exist = false)
+    private Integer maxStock;
 }

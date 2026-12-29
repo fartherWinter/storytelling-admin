@@ -33,5 +33,8 @@ public class LoginBody {
      */
     @Schema(description = "唯一标识")
     private String uuid;
+
+    @Schema(description = "可选短会话有效秒数，需由服务端显式启用")
+    private Long sessionSeconds;
 }
 

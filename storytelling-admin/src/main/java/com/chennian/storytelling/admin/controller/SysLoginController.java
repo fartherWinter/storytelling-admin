@@ -54,7 +54,7 @@ public class SysLoginController {
     @Operation(summary = "登录")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.GRANT, description = "登录")
     public ServerResponseEntity<Token> login(@RequestBody LoginBody loginBody) {
-        return ServerResponseEntity.success(sysLoginService.login(loginBody.getUserName(), loginBody.getPassWord(), loginBody.getCode(), loginBody.getUuid()));
+        return ServerResponseEntity.success(sysLoginService.login(loginBody.getUserName(), loginBody.getPassWord(), loginBody.getCode(), loginBody.getUuid(), loginBody.getSessionSeconds()));
     }
 
     @PostMapping("/logout")

@@ -10,9 +10,18 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *
  * @author chennian
  */
-@SpringBootApplication(scanBasePackages = {"com.chennian.storytelling"})
+@SpringBootApplication
 @MapperScan({"com.chennian.storytelling.report.mapper"})
 public class ReportCenterApplication {
+
+    // ReportAccess resolves the token for API calls; this service never uses cookie login.
+    @org.springframework.context.annotation.Bean
+    org.springframework.security.web.SecurityFilterChain reportSecurity(
+            org.springframework.security.config.annotation.web.builders.HttpSecurity http) throws Exception {
+        return http.csrf(c -> c.ignoringRequestMatchers("/api/**"))
+                .authorizeHttpRequests(a -> a.requestMatchers("/api/**", "/error", "/actuator/health").permitAll()
+                        .anyRequest().denyAll()).build();
+    }
 
     public static void main(String[] args) {
         SpringApplication.run(ReportCenterApplication.class, args);

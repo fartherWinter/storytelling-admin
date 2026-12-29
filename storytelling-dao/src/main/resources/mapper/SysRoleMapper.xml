@@ -191,7 +191,8 @@
                r.status, r.del_flag, r.create_by, r.create_time, r.update_by, r.update_time, r.remark, r.role_type, r.permissions
         from sys_role r
         left join sys_user_role ur on ur.role_id = r.role_id
-        where ur.user_id = #{userId} and r.del_flag = '0'
+        where ur.user_id = #{userId} and r.del_flag = '0' and ur.enabled = 1
+          and (ur.effective_date is null or ur.effective_date &lt;= now()) and (ur.expiry_date is null or ur.expiry_date &gt; now())
     </select>
 
     <!-- selectWorkflowRoles -->

@@ -2,6 +2,18 @@ import request from '@/utils/request'
 
 const REPORT_CENTER = '/report/api'
 
+export function listCenterTemplates() {
+  return request.get(`${REPORT_CENTER}/templates`)
+}
+
+export function deleteCenterTemplate(id) {
+  return request.delete(`${REPORT_CENTER}/templates/${id}`)
+}
+
+export function listCenterReports(params) {
+  return request.get(`${REPORT_CENTER}/reports`, { params })
+}
+
 export function getTemplateById(id) {
   return request({ url: `${REPORT_CENTER}/templates/${id}`, method: 'get' })
 }
@@ -21,14 +33,17 @@ export function generateReport({ templateId, reportName, reportFormat, params })
   })
 }
 
-export async function downloadReport(id) {
+export async function downloadReport(id, name = `report-${id}`, format) {
   const response = await request({
     url: `${REPORT_CENTER}/reports/${id}/download`, method: 'get', responseType: 'blob'
   })
+  if (!response.data.size || response.data.type.includes('json')) {
+    throw new Error('报表文件不可用，请刷新记录后重试')
+  }
   const url = URL.createObjectURL(response.data)
   const link = document.createElement('a')
   link.href = url
-  link.download = `report-${id}`
+  link.download = name.replace(/[\\/:*?"<>|]/g, '_') + (format ? `.${format.toLowerCase()}` : '')
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.chennian.storytelling.bean.model.Supplier;
 import com.chennian.storytelling.bean.vo.mall.SupplierCollaborationMessageVO;
 import com.chennian.storytelling.bean.vo.mall.SupplierPerformanceVO;
+import com.chennian.storytelling.common.exception.ServiceException;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.dao.SupplierMapper;
 import com.chennian.storytelling.service.SupplierService;
@@ -58,7 +59,7 @@ public class SupplierServiceImpl extends ServiceImpl<SupplierMapper, Supplier> i
             }
         }
         // 按创建时间降序排序
-        queryWrapper.orderByDesc(Supplier::getCreateTime);
+        queryWrapper.orderByDesc(Supplier::getCreateTime, Supplier::getSupplierId);
         return page(page, queryWrapper);
     }
 
@@ -80,6 +81,8 @@ public class SupplierServiceImpl extends ServiceImpl<SupplierMapper, Supplier> i
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int insertSupplier(Supplier supplier) {
+        supplier.setSupplierId(null);
+        validateSupplier(supplier, true);
         return save(supplier) ? 1 : 0;
     }
 
@@ -91,7 +94,20 @@ public class SupplierServiceImpl extends ServiceImpl<SupplierMapper, Supplier> i
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int updateSupplier(Supplier supplier) {
-        return updateById(supplier) ? 1 : 0;
+        validateSupplier(supplier, false);
+        if (!updateById(supplier)) throw new ServiceException("供应商不存在");
+        return 1;
+    }
+
+    private void validateSupplier(Supplier supplier, boolean create) {
+        if (!create && supplier.getSupplierId() == null) throw new ServiceException("缺少供应商 ID");
+        if ((create || supplier.getSupplierCode() != null) && !StringUtils.hasText(supplier.getSupplierCode())
+                || (create || supplier.getSupplierName() != null) && !StringUtils.hasText(supplier.getSupplierName())) {
+            throw new ServiceException("请填写供应商编码和名称");
+        }
+        if (supplier.getStatus() != null && !List.of("active", "inactive", "cooperation").contains(supplier.getStatus())) {
+            throw new ServiceException("无效的供应商状态");
+        }
     }
 
     /**
@@ -116,7 +132,8 @@ public class SupplierServiceImpl extends ServiceImpl<SupplierMapper, Supplier> i
         Supplier updateSupplier = new Supplier();
         updateSupplier.setSupplierId(supplier.getSupplierId());
         updateSupplier.setStatus(supplier.getStatus());
-        return updateById(updateSupplier) ? 1 : 0;
+        if (supplier.getStatus() == null) throw new ServiceException("缺少供应商状态");
+        return updateSupplier(updateSupplier);
     }
 
     /**
@@ -126,57 +143,19 @@ public class SupplierServiceImpl extends ServiceImpl<SupplierMapper, Supplier> i
      */
     @Override
     public List<Map<String, Object>> getEvaluationRecords(Long supplierId) {
-        // 模拟数据，实际项目中应该从数据库获取
-        List<Map<String, Object>> records = new ArrayList<>();
-        Map<String, Object> record1 = new HashMap<>();
-        record1.put("id", 1);
-        record1.put("supplierId", supplierId);
-        record1.put("evaluationDate", "2023-05-20");
-        record1.put("evaluator", "张三");
-        record1.put("qualityScore", 90);
-        record1.put("deliveryScore", 85);
-        record1.put("priceScore", 80);
-        record1.put("serviceScore", 95);
-        record1.put("totalScore", 87.5);
-        record1.put("comments", "服务态度好，质量稳定");
-        records.add(record1);
-        return records;
+        throw new ServiceException("尚未启用供应商评估");
     }
 
-    /**
-     * 添加供应商评估记录
-     * @param evaluation 评估信息
-     * @return 结果
-     */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public int addEvaluationRecord(Map<String, Object> evaluation) {
-        // 实际项目中应该保存到数据库
-        return 1;
+        throw new ServiceException("尚未启用供应商评估");
     }
 
-    /**
-     * 获取供应商合作历史
-     * @param supplierId 供应商ID
-     * @return 合作历史列表
-     */
     @Override
     public List<Map<String, Object>> getCooperationHistory(Long supplierId) {
-        // 模拟数据，实际项目中应该从数据库获取
-        List<Map<String, Object>> history = new ArrayList<>();
-        Map<String, Object> record1 = new HashMap<>();
-        record1.put("id", 1);
-        record1.put("supplierId", supplierId);
-        record1.put("orderNo", "PO-2023-001");
-        record1.put("orderDate", "2023-01-15");
-        record1.put("amount", 50000.00);
-        record1.put("status", "已完成");
-        record1.put("deliveryDate", "2023-01-25");
-        record1.put("comments", "按时交付");
-        history.add(record1);
-        return history;
+        throw new ServiceException("尚未启用供应商合作历史");
     }
-    
+
     /**
      * 根据条件查询供应商列表
      * @param supplier 查询条件
@@ -204,7 +183,7 @@ public class SupplierServiceImpl extends ServiceImpl<SupplierMapper, Supplier> i
             }
         }
         // 按创建时间降序排序
-        queryWrapper.orderByDesc(Supplier::getCreateTime);
+        queryWrapper.orderByDesc(Supplier::getCreateTime, Supplier::getSupplierId);
         return list(queryWrapper);
     }
     

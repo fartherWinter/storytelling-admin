@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: storytelling-api
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration
+      - org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
+mybatis-plus:
+  mapper-locations: classpath:/mall-core-mappers/*.xml
+flowable:
+  process:
+    enabled: false
+  app:
+    enabled: false
+  idm:
+    enabled: false
+  eventregistry:
+    enabled: false

@@ -94,8 +94,8 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
             }
             
             // 检查用户是否已评价过该商品
-            if (hasUserReviewed(review.getUserId(), review.getProductId(), review.getOrderId())) {
-                throw new IllegalArgumentException("用户已评价过该商品");
+            if (!checkReviewable(review.getUserId(), review.getProductId(), review.getOrderId())) {
+                throw new IllegalArgumentException("购买记录不存在、未完成或已评价");
             }
             
             // 设置评价类型
@@ -598,63 +598,15 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean likeReview(Long reviewId, String username) {
-        try {
-            if (reviewId == null) {
-                throw new IllegalArgumentException("评价ID不能为空");
-            }
-            if (!StringUtils.hasText(username)) {
-                throw new IllegalArgumentException("用户名不能为空");
-            }
-            
-            // 这里应该根据username获取userId，暂时使用模拟逻辑
-            Long userId = getUserIdByUsername(username);
-            
-            // 检查评价是否存在
-            MallProductReview review = getById(reviewId);
-            if (review == null) {
-                throw new IllegalArgumentException("评价不存在");
-            }
-            
-            // 这里应该实现点赞逻辑，包括检查是否已点赞、更新点赞数等
-            // 暂时返回成功
-            log.info("用户点赞评价成功, reviewId: {}, userId: {}", reviewId, userId);
-            return true;
-        } catch (Exception e) {
-            log.error("点赞评价失败, reviewId: {}, username: {}", reviewId, username, e);
-            throw new RuntimeException("点赞评价失败: " + e.getMessage());
-        }
+        return likeReview(reviewId, getUserIdByUsername(username));
     }
-    
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean unlikeReview(Long reviewId, String username) {
-        try {
-            if (reviewId == null) {
-                throw new IllegalArgumentException("评价ID不能为空");
-            }
-            if (!StringUtils.hasText(username)) {
-                throw new IllegalArgumentException("用户名不能为空");
-            }
-            
-            // 这里应该根据username获取userId，暂时使用模拟逻辑
-            Long userId = getUserIdByUsername(username);
-            
-            // 检查评价是否存在
-            MallProductReview review = getById(reviewId);
-            if (review == null) {
-                throw new IllegalArgumentException("评价不存在");
-            }
-            
-            // 这里应该实现取消点赞逻辑，包括检查是否已点赞、更新点赞数等
-            // 暂时返回成功
-            log.info("用户取消点赞评价成功, reviewId: {}, userId: {}", reviewId, userId);
-            return true;
-        } catch (Exception e) {
-            log.error("取消点赞评价失败, reviewId: {}, username: {}", reviewId, username, e);
-            throw new RuntimeException("取消点赞评价失败: " + e.getMessage());
-        }
+        return unlikeReview(reviewId, getUserIdByUsername(username));
     }
-    
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean replyReview(Long reviewId, String replyContent, String username) {
@@ -732,77 +684,20 @@ public class MallProductReviewServiceImpl extends ServiceImpl<MallProductReviewM
     
     @Override
     public List<Map<String, Object>> getReviewableProducts(Long userId) {
-        try {
-            if (userId == null) {
-                throw new IllegalArgumentException("用户ID不能为空");
-            }
-            
-            // 这里应该查询用户已完成订单但未评价的商品
-            // 暂时返回模拟数据
-            List<Map<String, Object>> reviewableProducts = new ArrayList<>();
-            
-            // 模拟数据
-            Map<String, Object> product1 = new HashMap<>();
-            product1.put("orderId", 1001L);
-            product1.put("productId", 2001L);
-            product1.put("productName", "测试商品1");
-            product1.put("productImage", "/images/product1.jpg");
-            product1.put("orderTime", LocalDateTime.now().minusDays(7));
-            reviewableProducts.add(product1);
-            
-            Map<String, Object> product2 = new HashMap<>();
-            product2.put("orderId", 1002L);
-            product2.put("productId", 2002L);
-            product2.put("productName", "测试商品2");
-            product2.put("productImage", "/images/product2.jpg");
-            product2.put("orderTime", LocalDateTime.now().minusDays(3));
-            reviewableProducts.add(product2);
-            
-            log.info("获取用户可评价商品成功, userId: {}, count: {}", userId, reviewableProducts.size());
-            return reviewableProducts;
-        } catch (Exception e) {
-            log.error("获取用户可评价商品失败, userId: {}", userId, e);
-            throw new RuntimeException("获取用户可评价商品失败: " + e.getMessage());
-        }
+        if (userId == null) throw new IllegalArgumentException("用户ID不能为空");
+        return mallProductReviewMapper.reviewableProducts(userId);
     }
-    
+
     @Override
     public Boolean checkReviewable(Long userId, Long productId, Long orderId) {
-        try {
-            if (userId == null) {
-                throw new IllegalArgumentException("用户ID不能为空");
-            }
-            if (productId == null) {
-                throw new IllegalArgumentException("商品ID不能为空");
-            }
-            if (orderId == null) {
-                throw new IllegalArgumentException("订单ID不能为空");
-            }
-            
-            // 检查用户是否已评价过该商品
-            boolean hasReviewed = hasUserReviewed(userId, productId, orderId);
-            if (hasReviewed) {
-                return false;
-            }
-            
-            // 这里应该检查订单状态是否为已完成
-            // 暂时返回true，表示可以评价
-            return true;
-        } catch (Exception e) {
-            log.error("检查评价权限失败, userId: {}, productId: {}, orderId: {}", userId, productId, orderId, e);
-            throw new RuntimeException("检查评价权限失败: " + e.getMessage());
-        }
+        return userId != null && productId != null && orderId != null
+                && mallProductReviewMapper.isReviewable(userId, productId, orderId);
     }
-    
-    /**
-     * 根据用户名获取用户ID（辅助方法）
-     * 
-     * @param username 用户名
-     * @return 用户ID
-     */
+
     private Long getUserIdByUsername(String username) {
-        // 这里应该调用用户服务获取用户ID
-        // 暂时返回模拟ID
-        return 1000L + username.hashCode() % 1000;
+        if (!StringUtils.hasText(username)) throw new IllegalArgumentException("用户名不能为空");
+        Long userId = mallProductReviewMapper.enabledUserId(username);
+        if (userId == null) throw new IllegalArgumentException("找不到有效的商城用户");
+        return userId;
     }
 }

@@ -1,5 +1,6 @@
 package com.chennian.storytelling.system.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.chennian.storytelling.common.annotation.EventTrack;
 import com.chennian.storytelling.common.enums.BusinessType;
 import com.chennian.storytelling.common.enums.ModelType;
@@ -40,6 +41,7 @@ public class SystemMenuController {
      * 获取菜单列表
      */
     @PostMapping("/list")
+    @SaCheckPermission("system:menu:list")
     @Operation(summary = "菜单列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "菜单列表")
     public ServerResponseEntity<List<SysMenu>> list(SysMenu sysMenu) {
@@ -51,6 +53,7 @@ public class SystemMenuController {
      * 根据菜单编号获取详细信息
      */
     @PostMapping("/info/{menuId}")
+    @SaCheckPermission("system:menu:query")
     @Operation(summary = "菜单详情")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "菜单详情")
     public ServerResponseEntity<SysMenu> info(@PathVariable Long menuId) {
@@ -62,6 +65,7 @@ public class SystemMenuController {
      * 获取菜单下拉树列表
      */
     @PostMapping("/treeselect")
+    @SaCheckPermission("system:menu:list")
     @Operation(summary = "菜单下拉树列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "菜单下拉树列表")
     public ServerResponseEntity<List<TreeSelect>> treeselect(SysMenu sysMenu) {
@@ -74,6 +78,7 @@ public class SystemMenuController {
      * 加载对应角色菜单列表树
      */
     @PostMapping("/roleMenuTreeselect/{roleId}")
+    @SaCheckPermission("system:menu:list")
     @Operation(summary = "加载对应角色菜单列表树")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "加载对应角色菜单列表树")
     public ServerResponseEntity<Object> roleMenuTreeselect(@PathVariable("roleId") Long roleId) {
@@ -91,6 +96,7 @@ public class SystemMenuController {
      * 新增菜单
      */
     @PostMapping("/add")
+    @SaCheckPermission("system:menu:add")
     @Operation(summary = "新增菜单")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, description = "新增菜单")
     public ServerResponseEntity<Integer> add(@Validated @RequestBody SysMenu sysMenu) {
@@ -109,6 +115,7 @@ public class SystemMenuController {
      * 修改菜单
      */
     @PostMapping("/update")
+    @SaCheckPermission("system:menu:edit")
     @Operation(summary = "修改菜单")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "修改菜单")
     public ServerResponseEntity<Integer> update(@RequestBody SysMenu sysMenu) {
@@ -129,6 +136,7 @@ public class SystemMenuController {
      * 删除菜单
      */
     @PostMapping("/remove/{menuId}")
+    @SaCheckPermission("system:menu:remove")
     @Operation(summary = "删除菜单")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.DELETE, description = "删除菜单")
     public ServerResponseEntity<Integer> remove(@PathVariable("menuId") Long menuId) {
@@ -147,6 +155,7 @@ public class SystemMenuController {
      * 获取路由信息
      */
     @PostMapping("/getRouters")
+    @SaCheckPermission("system:menu:list")
     @Operation(summary = "获取路由信息")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "获取路由信息")
     public ServerResponseEntity<List<RouterVo>> getRouters() {
@@ -159,6 +168,7 @@ public class SystemMenuController {
      * 状态修改
      */
     @PostMapping("/changeStatus")
+    @SaCheckPermission("system:menu:edit")
     @Operation(summary = "菜单状态修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "菜单状态修改")
     public ServerResponseEntity<Integer> changeStatus(@RequestBody SysMenu sysMenu) {

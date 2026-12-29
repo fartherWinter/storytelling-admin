@@ -1,4 +1,7 @@
 import {createRouter, createWebHashHistory} from 'vue-router'
+import { getToken, removeToken } from '@/utils/auth'
+import { can, setPermissions } from '@/utils/permission'
+import request from '@/utils/request'
 
 // 布局组件
 import Layout from '@/layout/index.vue'
@@ -21,6 +24,12 @@ const routes = [
         name: 'Dashboard',
         meta: {title: '仪表盘', icon: 'dashboard'},
         children: [
+            {
+                path: 'forbidden',
+                name: 'Forbidden',
+                component: () => import('@/layout/components/AccessDenied.vue'),
+                meta: { title: '无访问权限', hidden: true }
+            },
             {
                 path: 'dashboard/index',
                 name: 'DashboardIndex',
@@ -242,18 +251,41 @@ const router = createRouter({
     routes
 })
 
-import {getToken} from '@/utils/auth'
+const access = {
+    '/erp/customer': ['erp:customer:list'],
+    '/erp/product': ['erp:product:list'],
+    '/erp/supplier': ['erp:supplier:list'],
+    '/erp/inventory': ['erp:inventory:list'],
+    '/system/users': ['system:user:list'],
+    '/system/roles': ['system:role:list'],
+    '/conference/create': ['conference:room:view', 'conference:room:create', 'conference:room:join'],
+    '/workflow/admin': ['workflow:approval:use'],
+    '/report/center': ['report:center:view']
+}
 
-// 路由守卫，未登录跳转到登录页
-router.beforeEach((to, from, next) => {
+router.beforeEach(async to => {
     const token = getToken()
-    if (to.path !== '/login' && !token) {
-        next('/login')
-    } else if (to.path === '/login' && token) {
-        next('/')
-    } else {
-        next()
+    if (!token) {
+        setPermissions([])
+        return to.path === '/login' || '/login'
     }
+    if (to.path === '/login') return '/'
+    if (import.meta.env.VITE_ACCEPTANCE !== 'true') return true
+    try {
+        const { data } = await request.post('/sys/login/getInfo')
+        setPermissions(data.permission)
+        to.meta.displayName = data.user.nickName || data.user.userName
+    } catch {
+        setPermissions([])
+        removeToken()
+        return '/login'
+    }
+    if (to.path === '/forbidden') return true
+    if (to.path === '/dashboard/index') {
+        return Object.keys(access).find(path => access[path].some(can)) || '/forbidden'
+    }
+    const required = to.name === 'VideoConference' ? ['conference:room:join'] : access[to.path]
+    return required?.some(can) || '/forbidden'
 })
 
 export default router

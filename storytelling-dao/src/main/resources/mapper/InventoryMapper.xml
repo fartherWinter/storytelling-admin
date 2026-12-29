@@ -26,6 +26,36 @@
         <result property="targetWarehouseId" column="target_warehouse_id" />
     </resultMap>
 
+    <sql id="stockRows">
+        SELECT i.*, p.product_name, p.product_code, p.min_stock, p.max_stock, w.warehouse_name
+        FROM erp_inventory i
+        JOIN erp_product p ON p.product_id = i.product_id
+        JOIN erp_warehouse w ON w.id = i.warehouse_id
+    </sql>
+    <select id="stockPage" resultType="com.chennian.storytelling.bean.model.Inventory">
+        <include refid="stockRows"/>
+        <where>
+            <if test="filter.inventoryId != null">AND i.inventory_id = #{filter.inventoryId}</if>
+            <if test="filter.productId != null">AND i.product_id = #{filter.productId}</if>
+            <if test="filter.warehouseId != null">AND i.warehouse_id = #{filter.warehouseId}</if>
+            <if test="filter.productCode != null and filter.productCode != ''">
+                AND p.product_code LIKE CONCAT('%', #{filter.productCode}, '%')
+            </if>
+            <if test="filter.productName != null and filter.productName != ''">
+                AND p.product_name LIKE CONCAT('%', #{filter.productName}, '%')
+            </if>
+            <if test="filter.locationCode != null and filter.locationCode != ''">
+                AND i.location_code LIKE CONCAT('%', #{filter.locationCode}, '%')
+            </if>
+            <if test="filter.status != null and filter.status != ''">AND i.status = #{filter.status}</if>
+        </where>
+        ORDER BY i.update_time DESC, i.inventory_id DESC
+    </select>
+    <select id="stockWarnings" resultType="com.chennian.storytelling.bean.model.Inventory">
+        <include refid="stockRows"/>
+        WHERE i.status IN ('1', '2') ORDER BY i.available_quantity, i.inventory_id
+    </select>
+
     <!-- updateInventoryQuantityWithVersion -->
     <update id="updateInventoryQuantityWithVersion">
         UPDATE erp_inventory 
@@ -101,7 +131,7 @@
         SELECT i.*, p.product_name, p.product_code, w.warehouse_name
         FROM erp_inventory i
         LEFT JOIN erp_product p ON i.product_id = p.product_id
-        LEFT JOIN erp_warehouse w ON i.warehouse_id = w.warehouse_id
+        LEFT JOIN erp_warehouse w ON i.warehouse_id = w.id
         WHERE i.available_quantity &lt;=#{warningThreshold}
         AND i.del_flag = '0'
         ORDER BY i.available_quantity ASC

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="storytelling">
+  <process id="twoLevelApproval" name="两级审批" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="submit" sourceRef="start" targetRef="review"/>
+    <userTask id="review" name="一级审批" flowable:assignee="${firstApproverId}" flowable:formKey="twoLevelForm"/>
+    <sequenceFlow id="reviewed" sourceRef="review" targetRef="reviewDecision"/>
+    <exclusiveGateway id="reviewDecision" default="reviewRejected"/>
+    <sequenceFlow id="reviewApproved" sourceRef="reviewDecision" targetRef="confirm">
+      <conditionExpression xsi:type="tFormalExpression">${approved}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="reviewRejected" sourceRef="reviewDecision" targetRef="revise"/>
+    <userTask id="confirm" name="二级审批" flowable:assignee="${secondApproverId}" flowable:formKey="twoLevelForm"/>
+    <sequenceFlow id="confirmed" sourceRef="confirm" targetRef="confirmDecision"/>
+    <exclusiveGateway id="confirmDecision" default="confirmRejected"/>
+    <sequenceFlow id="confirmApproved" sourceRef="confirmDecision" targetRef="approvedEnd">
+      <conditionExpression xsi:type="tFormalExpression">${approved}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="confirmRejected" sourceRef="confirmDecision" targetRef="revise"/>
+    <userTask id="revise" name="申请人修改" flowable:assignee="${applicantId}" flowable:formKey="twoLevelForm"/>
+    <sequenceFlow id="resubmit" sourceRef="revise" targetRef="review"/>
+    <endEvent id="approvedEnd" name="已通过"/>
+  </process>
+  <bpmndi:BPMNDiagram id="approvalDiagram">
+    <bpmndi:BPMNPlane id="approvalPlane" bpmnElement="twoLevelApproval">
+      <bpmndi:BPMNShape id="s1" bpmnElement="start"><dc:Bounds x="20" y="62" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s2" bpmnElement="review"><dc:Bounds x="96" y="48" width="120" height="64"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s3" bpmnElement="reviewDecision" isMarkerVisible="true"><dc:Bounds x="256" y="60" width="40" height="40"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s4" bpmnElement="confirm"><dc:Bounds x="336" y="48" width="120" height="64"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s5" bpmnElement="confirmDecision" isMarkerVisible="true"><dc:Bounds x="496" y="60" width="40" height="40"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s6" bpmnElement="approvedEnd"><dc:Bounds x="576" y="62" width="36" height="36"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s7" bpmnElement="revise"><dc:Bounds x="216" y="180" width="120" height="64"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="e1" bpmnElement="submit"><di:waypoint x="56" y="80"/><di:waypoint x="96" y="80"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e2" bpmnElement="reviewed"><di:waypoint x="216" y="80"/><di:waypoint x="256" y="80"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e3" bpmnElement="reviewApproved"><di:waypoint x="296" y="80"/><di:waypoint x="336" y="80"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e4" bpmnElement="confirmed"><di:waypoint x="456" y="80"/><di:waypoint x="496" y="80"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e5" bpmnElement="confirmApproved"><di:waypoint x="536" y="80"/><di:waypoint x="576" y="80"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e6" bpmnElement="reviewRejected"><di:waypoint x="276" y="100"/><di:waypoint x="276" y="180"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e7" bpmnElement="confirmRejected"><di:waypoint x="516" y="100"/><di:waypoint x="516" y="212"/><di:waypoint x="336" y="212"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e8" bpmnElement="resubmit"><di:waypoint x="216" y="212"/><di:waypoint x="156" y="212"/><di:waypoint x="156" y="112"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

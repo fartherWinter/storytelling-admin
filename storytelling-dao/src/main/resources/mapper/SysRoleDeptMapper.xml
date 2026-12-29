@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.chennian.storytelling.dao.SysRoleDeptMapper">
+    <delete id="deleteRoleDeptByRoleId">delete from sys_role_dept where role_id=#{roleId}</delete>
+    <delete id="deleteRoleDept">
+        delete from sys_role_dept where role_id in
+        <foreach collection="array" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+    <insert id="batchRoleDept">
+        insert into sys_role_dept(role_id,dept_id) values
+        <foreach collection="list" item="row" separator=",">(#{row.roleId},#{row.deptId})</foreach>
+    </insert>
+    <select id="selectCountRoleDeptByDeptId" resultType="int">select count(*) from sys_role_dept where dept_id=#{deptId}</select>
+</mapper>

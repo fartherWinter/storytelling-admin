@@ -53,7 +53,7 @@ public class InventoryLog implements Serializable {
     private String warehouseName;
 
     /**
-     * 操作类型：1-入库，2-出库，3-调拨，4-盘点，5-报损，6-退货
+     * 操作类型：1-入库，2-出库，3-调拨，4-盘点，5-报损，6-退货，7-调整
      */
     private Integer operationType;
 

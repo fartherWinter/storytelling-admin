@@ -26,10 +26,10 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
         
-        <!-- Spring Boot Starter Data JPA -->
+        <!-- JDBC 与 Flowable 共用事务管理器 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-jpa</artifactId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
         
         <!-- Spring Boot Starter Security -->
@@ -62,27 +62,13 @@
             <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
         </dependency>
         
-        <!-- Flowable工作流引擎相关依赖 -->
+        <!-- 手动配置引擎，避免旧版 Boot 自动配置与 Boot 3 冲突。 -->
         <dependency>
             <groupId>org.flowable</groupId>
-            <artifactId>flowable-spring-boot-starter</artifactId>
+            <artifactId>flowable-spring</artifactId>
             <version>${flowable.version}</version>
         </dependency>
-        
-        <!-- Flowable 核心依赖 -->
-        <dependency>
-            <groupId>org.flowable</groupId>
-            <artifactId>flowable-spring-boot-starter-process</artifactId>
-            <version>${flowable.version}</version>
-        </dependency>
-        
-        <!-- Flowable UI 模块 -->
-        <dependency>
-            <groupId>org.flowable</groupId>
-            <artifactId>flowable-ui-modeler-rest</artifactId>
-            <version>${flowable.version}</version>
-        </dependency>
-        
+
         <!-- MySQL驱动 -->
         <dependency>
             <groupId>com.mysql</groupId>
@@ -93,23 +79,14 @@
         <!-- MyBatis Plus -->
         <dependency>
             <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-boot-starter</artifactId>
+            <artifactId>mybatis-plus-extension</artifactId>
+            <version>${mybatis-plus.version}</version>
         </dependency>
         
         <!-- Redis -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
-        </dependency>
-        
-        <!-- 分布式链路追踪依赖 -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-sleuth</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-sleuth-zipkin</artifactId>
         </dependency>
         
         <!-- 监控依赖 -->
@@ -120,9 +97,9 @@
         
         <!-- Swagger文档 -->
         <dependency>
-            <groupId>io.springfox</groupId>
-            <artifactId>springfox-boot-starter</artifactId>
-            <version>3.0.0</version>
+            <groupId>io.swagger</groupId>
+            <artifactId>swagger-annotations</artifactId>
+            <version>1.6.14</version>
         </dependency>
         
         <!-- JSON处理 -->
@@ -169,12 +146,6 @@
             <scope>test</scope>
         </dependency>
         
-        <!-- 内部模块依赖 -->
-        <dependency>
-            <groupId>com.chennian</groupId>
-            <artifactId>storytelling-common</artifactId>
-            <version>${chennian.storytelling.version}</version>
-        </dependency>
     </dependencies>
 
     <build>

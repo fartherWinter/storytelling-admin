@@ -4,6 +4,9 @@ import com.chennian.storytelling.service.ConferenceServiceEnhanced;
 import com.chennian.storytelling.bean.dto.ConferenceDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.mockito.MockedStatic;
+import com.chennian.security.admin.util.SecurityUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -44,10 +47,20 @@ class ConferenceControllerTest {
     private ConferenceController conferenceController;
     
     private ObjectMapper objectMapper;
+    private MockedStatic<SecurityUtils> identity;
+
+    @AfterEach
+    void tearDown() {
+        identity.close();
+        conferenceController.shutdown();
+    }
     
     @BeforeEach
     void setUp() {
-        objectMapper = new ObjectMapper();
+        identity = mockStatic(SecurityUtils.class);
+        identity.when(SecurityUtils::getUserId).thenReturn(456L);
+        identity.when(SecurityUtils::getUserName).thenReturn("tester");
+        objectMapper = new ObjectMapper().findAndRegisterModules();
         // Standalone controller tests do not create a security filter chain.
         // Authorization must be covered by a separate context integration test.
         mockMvc = MockMvcBuilders.standaloneSetup(conferenceController)
@@ -92,13 +105,6 @@ class ConferenceControllerTest {
         invalidRoomData.put("name", ""); // 空房间名
         invalidRoomData.put("maxParticipants", -1); // 无效参与者数量
         
-        ConferenceDTO.CreateRoomRequest request = new ConferenceDTO.CreateRoomRequest();
-        request.setName("");
-        request.setMaxParticipants(-1);
-        
-        when(conferenceService.createRoomEnhanced(any()))
-            .thenThrow(new IllegalArgumentException("房间名不能为空"));
-        
         mockMvc.perform(post("/api/conference/rooms")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(invalidRoomData))
@@ -129,7 +135,7 @@ class ConferenceControllerTest {
     @WithMockUser(authorities = "conference:room:join")
     void testJoinRoom_Success() throws Exception {
         String roomId = "room-123";
-        String userId = "user-456";
+        String userId = "456";
         String password = "123456";
         
         ConferenceDTO.JoinRoomRequest joinRequest = new ConferenceDTO.JoinRoomRequest();
@@ -161,7 +167,7 @@ class ConferenceControllerTest {
     @WithMockUser(authorities = "conference:room:join")
     void testJoinRoom_WrongPassword() throws Exception {
         String roomId = "room-123";
-        String userId = "user-456";
+        String userId = "456";
         String wrongPassword = "wrong";
         
         ConferenceDTO.JoinRoomRequest joinRequest = new ConferenceDTO.JoinRoomRequest();
@@ -182,13 +188,13 @@ class ConferenceControllerTest {
     @WithMockUser(authorities = "conference:room:join")
     void testJoinRoom_RoomNotFound() throws Exception {
         String nonExistentRoomId = "room-999";
-        String userId = "user-456";
+        String userId = "456";
         
         ConferenceDTO.JoinRoomRequest joinRequest = new ConferenceDTO.JoinRoomRequest();
         joinRequest.setUserId(userId);
         
         when(conferenceService.joinRoom(eq(nonExistentRoomId), any(ConferenceDTO.JoinRoomRequest.class)))
-            .thenThrow(new IllegalArgumentException("房间不存在"));
+            .thenThrow(new NoSuchElementException("房间不存在"));
         
         mockMvc.perform(post("/api/conference/rooms/{roomId}/join", nonExistentRoomId)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -203,7 +209,7 @@ class ConferenceControllerTest {
     @WithMockUser(authorities = "conference:room:leave")
     void testLeaveRoom_Success() throws Exception {
         String roomId = "room-123";
-        String userId = "user-456";
+        String userId = "456";
         
         when(conferenceService.leaveRoom(roomId, userId))
             .thenReturn(true);
@@ -220,7 +226,7 @@ class ConferenceControllerTest {
     @WithMockUser(authorities = "conference:room:leave")
     void testLeaveRoom_UserNotInRoom() throws Exception {
         String roomId = "room-123";
-        String userId = "user-999";
+        String userId = "456";
         
         when(conferenceService.leaveRoom(roomId, userId))
             .thenThrow(new IllegalStateException("用户不在房间中"));
@@ -264,8 +270,9 @@ class ConferenceControllerTest {
         String roomId = "room-123";
         
         ConferenceDTO.RoomOperationRequest updateRequest = new ConferenceDTO.RoomOperationRequest();
-        updateRequest.setOperation("UPDATE");
+        updateRequest.setOperation("START");
         
+        when(conferenceService.getRoomDetails(roomId)).thenReturn(new ConferenceDTO.RoomInfo());
         when(conferenceService.updateRoom(eq(roomId), any(ConferenceDTO.RoomOperationRequest.class)))
             .thenReturn(true);
         
@@ -286,6 +293,7 @@ class ConferenceControllerTest {
         ConferenceDTO.RoomOperationRequest invalidRequest = new ConferenceDTO.RoomOperationRequest();
         invalidRequest.setOperation("UPDATE");
         
+        when(conferenceService.getRoomDetails(roomId)).thenReturn(new ConferenceDTO.RoomInfo());
         when(conferenceService.updateRoom(eq(roomId), any(ConferenceDTO.RoomOperationRequest.class)))
             .thenThrow(new IllegalArgumentException("无效的操作请求"));
         
@@ -302,8 +310,9 @@ class ConferenceControllerTest {
     @WithMockUser(authorities = "conference:room:close")
     void testCloseRoom_Success() throws Exception {
         String roomId = "room-123";
-        String operatorId = "admin-001";
+        String operatorId = "456";
         
+        when(conferenceService.getRoomDetails(roomId)).thenReturn(new ConferenceDTO.RoomInfo());
         when(conferenceService.closeRoom(roomId, operatorId))
             .thenReturn(true);
         
@@ -423,42 +432,28 @@ class ConferenceControllerTest {
     
     @Test
     void testConcurrentRoomCreation() throws Exception {
-        int threadCount = 10;
-        List<CompletableFuture<Void>> futures = new ArrayList<>();
-        
-        for (int i = 0; i < threadCount; i++) {
-            final int index = i;
-            CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
-                try {
-                    ConferenceDTO.CreateRoomRequest request = new ConferenceDTO.CreateRoomRequest();
-                    request.setName("并发测试房间" + index);
-                    request.setMaxParticipants(10);
-                    request.setDescription("并发测试");
-                    
-                    ConferenceDTO.RoomInfo response = new ConferenceDTO.RoomInfo();
-                    response.setRoomId("room-" + index);
-                    response.setName("并发测试房间" + index);
-                    response.setStatus("WAITING");
-                    
-                    when(conferenceService.createRoomEnhanced(any()))
-                        .thenReturn(response);
-                    
-                } catch (Exception e) {
-                    fail("并发测试失败: " + e.getMessage());
-                }
-            });
-            futures.add(future);
-        }
-        
-        // 等待所有任务完成
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-        
-        // 验证没有异常发生
-        for (CompletableFuture<Void> future : futures) {
-            assertFalse(future.isCompletedExceptionally());
-        }
+        when(conferenceService.createRoomEnhanced(any())).thenAnswer(invocation -> {
+            ConferenceDTO.CreateRoomRequest request = invocation.getArgument(0);
+            ConferenceDTO.RoomInfo room = new ConferenceDTO.RoomInfo();
+            room.setRoomId(request.getName());
+            return room;
+        });
+        var futures = java.util.stream.IntStream.range(0, 10).mapToObj(index ->
+                CompletableFuture.runAsync(() -> {
+                    try (MockedStatic<SecurityUtils> caller = mockStatic(SecurityUtils.class)) {
+                        caller.when(SecurityUtils::getUserId).thenReturn((long) index + 1);
+                        mockMvc.perform(post("/api/conference/rooms").contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsBytes(Map.of("name", "room-" + index))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.data.roomId").value("room-" + index));
+                    } catch (Exception e) {
+                        throw new AssertionError(e);
+                    }
+                })).toList();
+        CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+        verify(conferenceService, times(10)).createRoomEnhanced(any());
     }
-    
+
     // ==================== 边界条件测试 ====================
     
     @Test
@@ -504,13 +499,21 @@ class ConferenceControllerTest {
         when(conferenceService.createRoomEnhanced(any()))
             .thenReturn(response);
         
-        mockMvc.perform(post("/api/conference/rooms")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request))
-                .with(csrf()))
-                .andExpect(status().isOk());
+        for (int i = 0; i < 61; i++) {
+            mockMvc.perform(post("/api/conference/rooms").contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsBytes(request)))
+                    .andExpect(i < 60 ? status().isOk() : status().isTooManyRequests());
+        }
+        verify(conferenceService, times(60)).createRoomEnhanced(any());
     }
-    
+
+    @Test
+    void fullRoomReturnsConflict() throws Exception {
+        when(conferenceService.joinRoom(eq("full"), any())).thenThrow(new ConcurrentModificationException("房间已满"));
+        mockMvc.perform(post("/api/conference/rooms/full/join").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("409"));
+    }
+
     // ==================== 内存和性能测试 ====================
     
     @Test
@@ -518,7 +521,7 @@ class ConferenceControllerTest {
     void testMemoryUsage() throws Exception {
         // 测试内存监控接口
         mockMvc.perform(get("/api/conference/monitoring/memory"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.usedBytes").isNumber());
         
         // 测试系统内存使用情况
         Runtime runtime = Runtime.getRuntime();

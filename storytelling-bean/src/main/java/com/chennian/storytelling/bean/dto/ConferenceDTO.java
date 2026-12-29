@@ -30,6 +30,7 @@ public class ConferenceDTO {
 
         @ApiModelProperty(value = "会议名称", required = true)
         @NotBlank(message = "会议名称不能为空")
+        @Size(max = 255)
         private String name;
 
         @ApiModelProperty("会议描述")
@@ -42,6 +43,7 @@ public class ConferenceDTO {
         private String password;
 
         @ApiModelProperty("最大参与人数")
+        @NotNull @Min(1) @Max(1000)
         private Integer maxParticipants = 50;
 
         @ApiModelProperty("会议开始时间")
@@ -84,7 +86,8 @@ public class ConferenceDTO {
         private Integer maxParticipants;
 
         @ApiModelProperty("会议状态")
-        private String status; // WAITING, ACTIVE, ENDED
+        private String status; // WAITING, ACTIVE, PAUSED, ENDED, CLOSED
+        private String hostId;
 
         @ApiModelProperty("创建时间")
         private LocalDateTime createdAt;
@@ -157,11 +160,10 @@ public class ConferenceDTO {
         private static final long serialVersionUID = 1L;
 
         @ApiModelProperty(value = "房间ID", required = true)
-        @NotBlank(message = "房间ID不能为空")
         private String roomId;
 
         @ApiModelProperty(value = "显示名称", required = true)
-        @NotBlank(message = "显示名称不能为空")
+        @Size(max = 80)
         private String displayName;
 
         @ApiModelProperty("用户ID")

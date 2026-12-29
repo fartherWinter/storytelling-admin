@@ -45,11 +45,13 @@ public class SysLoginServiceImpl implements SysLoginService {
      */
     @Value("${sa-token.timeout}")
     private Long timeout;
+    @Value("${app.security.allow-short-sessions:false}")
+    private boolean allowShortSessions;
     /**
      * 登录验证逻辑
      */
     @Override
-    public Token login(String username, String password, String code, String uuid) {
+    public Token login(String username, String password, String code, String uuid, Long sessionSeconds) {
         //验证码校验
         validateCaptcha(username, code, uuid);
         SysUser sysUser = sysUserMapper.selectUserByName(username);
@@ -59,18 +61,23 @@ public class SysLoginServiceImpl implements SysLoginService {
         if (!Integer.valueOf(UserConstants.NORMAL).equals(sysUser.getStatus())) {
             throw new StorytellingBindException("当前账户无效");
         }
-        password = SecurityUtils.secureMd5(password+sysUser.getSalt());
-        if (!password.equals(sysUser.getPassword())) {
+        if (!SysPasswords.verify(sysUser, password)) {
             throw new StorytellingBindException("密码错误");
         }
         //更新当前用户的登录状态
         sysUser.setLoginDate(DateUtils.currentTime());
         sysUserMapper.updateById(sysUser);
-        StpUtil.login(sysUser.getUserId());
+        long lifetime = timeout;
+        if (allowShortSessions && sessionSeconds != null && sessionSeconds > 0 && sessionSeconds < timeout) {
+            lifetime = sessionSeconds;
+            StpUtil.login(sysUser.getUserId(), lifetime);
+        } else {
+            StpUtil.login(sysUser.getUserId());
+        }
         StpUtil.getSession().set("userName", sysUser.getUserName());
 
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
-        long outTime = (long) ArithUtils.add(System.currentTimeMillis(), timeout * 1000);
+        long outTime = (long) ArithUtils.add(System.currentTimeMillis(), lifetime * 1000);
         Token token = new Token();
         token.setKey(tokenInfo.getTokenValue());
         token.setTimeStamp(outTime);

@@ -1,5 +1,6 @@
 package com.chennian.storytelling.admin.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.chennian.storytelling.common.annotation.EventTrack;
 import com.chennian.storytelling.common.enums.BusinessType;
 import com.chennian.storytelling.common.enums.ModelType;
@@ -54,6 +55,7 @@ public class SysUserController {
      * 查询用户列表
      */
     @PostMapping("/page")
+    @SaCheckPermission("system:user:list")
     @Operation(summary = "列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "列表")
     public ServerResponseEntity<IPage<SysUser>> page(SysUserSearchBo sysUserSearchBo, PageParam<SysUser> page) {
@@ -65,9 +67,11 @@ public class SysUserController {
      * 查看用户信息
      */
     @PostMapping("/getInfo/{userId}")
+    @SaCheckPermission("system:user:query")
     @Operation(summary = "细节")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "细节")
     public ServerResponseEntity<SysUser> info(@PathVariable("userId") Long userId) {
+        sysUserService.checkUserDataScope(userId);
         SysUser sysUser = sysUserService.selectUserById(userId);
         return ServerResponseEntity.success(sysUser);
     }
@@ -79,17 +83,14 @@ public class SysUserController {
      * @return
      */
     @PostMapping("/update")
+    @SaCheckPermission("system:user:edit")
     @Operation(summary = "修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "修改")
     public ServerResponseEntity<Integer> update(@RequestBody SysUser user) {
-        if (!sysUserService.checkUserNameUnique(user)) {
-            return ServerResponseEntity.showFailMsg("修改用户'" + user.getUserName() + "'失败，登录账号已存在");
+        if (user.getUserName() != null && !sysUserService.checkUserNameUnique(user)) {
+            return ServerResponseEntity.showFailMsg("登录账号已存在");
         }
-//        else if (StringUtils.isNotEmpty(user.getPhoneNumber()) && !sysUserService.checkPhoneUnique(user)) {
-//            return ServerResponseEntity.showFailMsg("修改用户'" + user.getUserName() + "'失败，手机号码已存在");
-//        } else if (StringUtils.isNotEmpty(user.getEmail()) && !sysUserService.checkEmailUnique(user)) {
-//            return ServerResponseEntity.showFailMsg("修改用户'" + user.getUserName() + "'失败，邮箱账号已存在");
-//        }
+        user.setUpdateBy(SecurityUtils.getUserName());
         return ServerResponseEntity.success(sysUserService.updateUser(user));
     }
 
@@ -98,23 +99,14 @@ public class SysUserController {
      * 新增用户信息
      */
     @PostMapping("/add")
+    @SaCheckPermission("system:user:add")
     @Operation(summary = "新增")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, description = "新增")
     public ServerResponseEntity<Integer> add(@Validated @RequestBody SysUser sysUser) {
         if (!sysUserService.checkUserNameUnique(sysUser)) {
-            return ServerResponseEntity.showFailMsg("新增用户'" + sysUser.getUserName() + "'失败，登录账号已存在");
+            return ServerResponseEntity.showFailMsg("登录账号已存在");
         }
-//        else if (StringUtils.isNotEmpty(sysUser.getPhoneNumber()) && !sysUserService.checkPhoneUnique(sysUser)) {
-//            return ServerResponseEntity.showFailMsg("新增用户'" + sysUser.getUserName() + "'失败，手机号码已存在");
-//        } else if (StringUtils.isNotEmpty(sysUser.getEmail()) && !sysUserService.checkEmailUnique(sysUser)) {
-//            return ServerResponseEntity.showFailMsg("新增用户'" + sysUser.getUserName() + "'失败，邮箱账号已存在");
-//        }
-        // 设置操作人员
         sysUser.setCreateBy(SecurityUtils.getUserName());
-        sysUser.setPassword("123456");
-        Random random = new Random();
-        sysUser.setSalt(String.valueOf(random.nextInt()));
-        sysUser.setPassword(SecurityUtils.secureMd5(sysUser.getPassword() + sysUser.getSalt()));
         return ServerResponseEntity.success(sysUserService.insertUser(sysUser));
     }
 
@@ -122,6 +114,7 @@ public class SysUserController {
      * 用户状态修改
      */
     @PostMapping("/changeStatus")
+    @SaCheckPermission("system:user:edit")
     @Operation(summary = "用户状态修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "用户状态修改")
     public ServerResponseEntity<Integer> changeStatus(@RequestBody SysUser sysUser) {
@@ -136,6 +129,7 @@ public class SysUserController {
      * 删除用户
      */
     @PostMapping("/remove/{userIds}")
+    @SaCheckPermission("system:user:remove")
     @Operation(summary = "删除用户")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.DELETE, description = "删除用户")
     public ServerResponseEntity<Integer> remove(@PathVariable("userIds") Long[] userIds) {
@@ -149,13 +143,16 @@ public class SysUserController {
      * 重置密码
      */
     @PostMapping("/resetPwd")
+    @SaCheckPermission("system:user:resetPwd")
     @Operation(summary = "重置用户密码")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, description = "重置用户密码")
-    public ServerResponseEntity<Integer> resetPwd(String userName, String passWord) {
-        return ServerResponseEntity.success(sysUserService.resetUserPwd(userName, passWord));
+    public ServerResponseEntity<Integer> resetPwd(@RequestParam String userName,
+            @RequestParam(required = false) String password, @RequestParam(required = false) String passWord) {
+        return ServerResponseEntity.success(sysUserService.resetUserPwd(userName, password != null ? password : passWord));
     }
 
     @PostMapping("/export")
+    @SaCheckPermission("system:user:list")
     @Operation(summary = "导出")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.EXPORT, description = "导出")
     public ServerResponseEntity<Void> export(HttpServletResponse response, SysUser user) {
@@ -166,6 +163,7 @@ public class SysUserController {
      * 获取部门树
      */
     @PostMapping("/deptTree")
+    @SaCheckPermission("system:user:list")
     @Operation(summary = "获取部门树")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "获取部门树")
     public ServerResponseEntity<List<TreeSelect>> deptTree(SysDept sysDept) {
@@ -176,6 +174,7 @@ public class SysUserController {
      * 获取岗位树
      */
     @PostMapping("/postTree")
+    @SaCheckPermission("system:user:list")
     @Operation(summary = "获取岗位下拉")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "获取岗位下拉")
     public ServerResponseEntity<List<SysPost>> postTree(SysPost sysPost) {
@@ -186,6 +185,7 @@ public class SysUserController {
      * 获取角色树
      */
     @PostMapping("/roleTree")
+    @SaCheckPermission("system:user:list")
     @Operation(summary = "获取角色下拉")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "获取角色下拉")
     public ServerResponseEntity<List<SysRole>> roleTree(SysRole sysRole) {

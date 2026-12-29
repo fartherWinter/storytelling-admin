@@ -46,6 +46,11 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept>
     @Override
     public List<SysDept> selectDeptList(SysDept dept) {
         List<SysDept> deptList = sysDeptMapper.selectDeptList(dept);
+        Long actor = SecurityUtils.getUserId();
+        if (!SecurityUtils.isAdmin(actor)) {
+            List<Long> allowed = userMapper.accessibleDepts(actor);
+            deptList.removeIf(d -> !allowed.contains(d.getDeptId()));
+        }
         return buildDeptTree(deptList);
     }
 
@@ -57,7 +62,7 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept>
      */
     @Override
     public List<TreeSelect> selectDeptTreeList(SysDept dept) {
-        List<SysDept> depts = sysDeptMapper.selectDeptList(dept);
+        List<SysDept> depts = selectDeptList(dept);
         return buildDeptTreeSelect(depts);
     }
 
@@ -135,12 +140,12 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept>
 
     @Override
     public List<Long> selectDeptListByRoleId(Long roleId) {
-        return null;
+        return sysDeptMapper.selectDeptListByRoleId(roleId, false);
     }
 
     @Override
     public SysDept selectDeptById(Long deptId) {
-        return null;
+        return sysDeptMapper.selectDeptById(deptId);
     }
 
     /**
@@ -196,9 +201,9 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept>
 
     @Override
     public void checkDeptDataScope(Long deptId) {
-        // No row-level policy is implemented yet; do not silently grant access.
-        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId())) {
-            throw new ServiceException("部门数据权限策略尚未配置，仅管理员可操作");
+        Long actor = SecurityUtils.getUserId();
+        if (!SecurityUtils.isAdmin(actor) && !userMapper.accessibleDepts(actor).contains(deptId)) {
+            throw new ServiceException("部门不在授权数据范围内");
         }
     }
 

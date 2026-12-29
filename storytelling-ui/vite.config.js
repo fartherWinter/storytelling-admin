@@ -16,7 +16,13 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     port: 3000,
-    proxy: {
+    proxy: process.env.VITE_ACCEPTANCE === 'true' ? {
+      '/api': {target: process.env.VITE_GATEWAY_URL || 'http://127.0.0.1:18100', ws: true, changeOrigin: true}
+    } : {
+      '/api/conference': {
+        target: loadEnv(mode, process.cwd(), '').VITE_API_PROXY_TARGET || 'http://127.0.0.1:8085',
+        ws: true, changeOrigin: true
+      },
       '/api/report/api': {
         target: loadEnv(mode, process.cwd(), '').VITE_REPORT_PROXY_TARGET || 'http://127.0.0.1:8084',
         changeOrigin: true,

@@ -14,6 +14,7 @@ import lombok.Data;
 public class SysUserSearchBo {
     @Schema(description = "用户名称")
     private String userName;
+    private Long deptId;
     @Schema(description = "手机号码")
     private String phoneNumber;
     @Schema(description = "用户状态")

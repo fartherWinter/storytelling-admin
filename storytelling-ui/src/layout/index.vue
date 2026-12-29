@@ -61,7 +61,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import {setPermissions} from '@/utils/permission'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { removeToken } from '@/utils/auth'
 import { ElMessageBox, ElMessage } from 'element-plus'
@@ -76,7 +77,11 @@ const route = useRoute()
 const router = useRouter()
 
 // 侧边栏折叠状态
-const isCollapse = ref(window.matchMedia('(max-width: 600px)').matches)
+const smallScreen = window.matchMedia('(max-width: 600px)')
+const isCollapse = ref(smallScreen.matches)
+const adaptMenu = event => { isCollapse.value = event.matches }
+smallScreen.addEventListener('change', adaptMenu)
+onUnmounted(() => smallScreen.removeEventListener('change', adaptMenu))
 
 // 菜单数据
 const menuList = ref([])
@@ -100,13 +105,20 @@ const activeMenu = computed(() => {
 const getMenuList = async () => {
   try {
     loading.value = true
+    if (route.meta.displayName) {
+      userName.value = route.meta.displayName
+    } else {
+      const { data } = await request.post('/sys/login/getInfo', {})
+      setPermissions(data.permission)
+      userName.value = data.user.nickName || data.user.userName
+    }
     const response = await request({
       url: '/sys/login/getRouters',
       method: 'post',
       data: {}
     })
     
-    if (response.code === '200') {
+    if (String(response.code) === '200') {
       menuList.value = response.data || []
     } else {
       ElMessage.error(response.msg || '获取菜单失败')
@@ -126,15 +138,6 @@ const routes = computed(() => menuList.value.filter(menu => !menu.hidden))
 const userName = ref('')
 const loggingOut = ref(false)
 
-const getUserInfo = async () => {
-  try {
-    const response = await request.post('/sys/login/getInfo')
-    userName.value = response.data.user.nickName || response.data.user.userName
-  } catch {
-    ElMessage.error('获取当前用户失败')
-  }
-}
-
 // 退出登录
 const logout = async () => {
   if (loggingOut.value) return
@@ -147,6 +150,7 @@ const logout = async () => {
     loggingOut.value = true
     await request.post('/sys/login/logout')
     removeToken()
+    setPermissions([])
     await router.push('/login')
   } catch (error) {
     if (error !== 'cancel' && error !== 'close') ElMessage.error('退出失败，请重试')
@@ -158,7 +162,6 @@ const logout = async () => {
 // 组件挂载时获取菜单
 onMounted(() => {
   getMenuList()
-  getUserInfo()
 })
 </script>
 
@@ -269,6 +272,16 @@ onMounted(() => {
 }
 
 @media (max-width: 600px) {
+  .sidebar-container {
+    position: fixed;
+    top: 60px;
+    left: 0;
+    height: calc(100vh - 60px);
+    z-index: 100;
+  }
+
+  .sidebar-container.is-collapse { width: 0; visibility: hidden; }
+
   .navbar {
     padding: 0 8px;
   }

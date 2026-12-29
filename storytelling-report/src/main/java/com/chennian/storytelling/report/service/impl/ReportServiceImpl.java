@@ -18,6 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
+import com.chennian.storytelling.report.ReportAccess;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.ContentDisposition;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.StandardCopyOption;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -39,6 +44,7 @@ public class ReportServiceImpl implements ReportService {
 
     @Autowired
     private ReportTemplateMapper reportTemplateMapper;
+    @Autowired private JdbcTemplate jdbc;
 
     @Autowired
     private ReportRecordMapper reportRecordMapper;
@@ -114,7 +120,6 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    @Transactional
     public ReportRecord generateReport(Long templateId, String reportName, String reportFormat, Map<String, Object> params) {
         // 验证模板是否存在
         ReportTemplate template = getTemplateById(templateId);
@@ -122,6 +127,7 @@ public class ReportServiceImpl implements ReportService {
             throw new ServiceException("报表模板不存在");
         }
         
+        if (!"0".equals(template.getStatus()) || reportName.isBlank() || reportName.length() > 160) throw new ServiceException("模板已禁用或名称无效");
         // 验证报表格式是否支持
         if (!supportedFormats.contains(reportFormat.toLowerCase())) {
             throw new ServiceException("不支持的报表格式: " + reportFormat);
@@ -129,6 +135,7 @@ public class ReportServiceImpl implements ReportService {
         
         // 创建报表记录
         ReportRecord record = new ReportRecord();
+        record.setGenerateBy(ReportAccess.owner());
         record.setReportName(reportName);
         record.setTemplateId(templateId);
         record.setTemplateName(template.getTemplateName());
@@ -162,7 +169,11 @@ public class ReportServiceImpl implements ReportService {
             
             // 根据报表格式生成报表
             byte[] reportData = generateReportData(template, params, reportFormat);
-            Files.write(filePath, reportData);
+            Path temp = Files.createTempFile(storagePath, "report-", ".partial");
+            try {
+                Files.write(temp, reportData);
+                Files.move(temp, filePath, StandardCopyOption.ATOMIC_MOVE);
+            } finally { Files.deleteIfExists(temp); }
             
             // 更新报表记录
             record.setFilePath(filePath.toString());
@@ -176,10 +187,10 @@ public class ReportServiceImpl implements ReportService {
             
             // 更新报表记录为失败状态
             record.setStatus("2"); // 失败
-            record.setErrorMsg(e.getMessage());
+            record.setErrorMsg("报表生成失败，请检查参数与数据源");
             reportRecordMapper.updateReportRecord(record);
             
-            throw new ServiceException("生成报表失败: " + e.getMessage());
+            throw new ServiceException("报表生成失败，请检查参数与数据源");
         }
     }
 
@@ -209,45 +220,51 @@ public class ReportServiceImpl implements ReportService {
      * 根据模板和参数获取报表数据
      */
     private List<Map<String, Object>> fetchReportData(ReportTemplate template, Map<String, Object> params) {
-        // 根据数据源类型获取数据
-        String dataSourceType = template.getDataSourceType();
-        if (dataSourceType == null) {
-            throw new ServiceException("模板数据源类型未定义");
+        String source = Objects.toString(template.getDataSourceType(), "");
+        String query = switch (source) {
+            case "customer" -> "SELECT t.customer_code AS 编码,t.customer_name AS 客户名称,t.status AS 状态,t.create_time AS 创建日期 FROM erp_customer t";
+            case "product" -> "SELECT t.product_code AS 编码,t.product_name AS 商品名称,t.sale_price AS 销售价,t.status AS 状态 FROM erp_product t";
+            case "inventory" -> "SELECT p.product_code AS 编码,p.product_name AS 商品名称,w.warehouse_name AS 仓库,t.quantity AS 数量,t.available_quantity AS 可用库存 FROM erp_inventory t JOIN erp_product p ON p.product_id=t.product_id JOIN erp_warehouse w ON w.id=t.warehouse_id";
+            default -> throw new ServiceException("未知报表数据源");
+        };
+        String columns = switch (source) {
+            case "customer" -> "编码,客户名称,状态,创建日期";
+            case "product" -> "编码,商品名称,销售价,状态";
+            default -> "编码,商品名称,仓库,数量,可用库存";
+        };
+        template.setColumnConfig(columns);
+        List<Object> values = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(query).append(" WHERE 1=1");
+        if (params != null) {
+            for (var entry : params.entrySet()) {
+                if (entry.getValue() == null || entry.getValue().toString().isBlank()) continue;
+                sql.append(switch (entry.getKey()) {
+                    case "from" -> " AND t.create_time>=?";
+                    case "to" -> " AND t.create_time<DATE_ADD(?, INTERVAL 1 DAY)";
+                    case "status" -> " AND t.status=?";
+                    case "warehouseId" -> {
+                        if (!source.equals("inventory")) throw new ServiceException("仅库存支持仓库筛选");
+                        yield " AND t.warehouse_id=?";
+                    }
+                    default -> throw new ServiceException("不支持的筛选条件");
+                });
+                values.add(entry.getValue());
+            }
         }
-        
-        // 这里简化处理，实际应根据不同数据源类型实现不同的数据获取逻辑
-        // 例如：SQL查询、API调用、文件解析等
-        List<Map<String, Object>> data = new ArrayList<>();
-        
-        // 模拟数据（实际项目中应替换为真实数据获取逻辑）
-        Map<String, Object> row1 = new HashMap<>();
-        row1.put("id", 1);
-        row1.put("name", "示例数据1");
-        row1.put("value", 100);
-        row1.put("date", new Date());
-        
-        Map<String, Object> row2 = new HashMap<>();
-        row2.put("id", 2);
-        row2.put("name", "示例数据2");
-        row2.put("value", 200);
-        row2.put("date", new Date());
-        
-        data.add(row1);
-        data.add(row2);
-        
-        return data;
+        return jdbc.queryForList(sql.append(" ORDER BY 1").toString(), values.toArray());
     }
 
     @Override
     public List<ReportRecord> listReports(String reportName, Long templateId, String status) {
-        return reportRecordMapper.selectReportRecordList(reportName, templateId, status);
+        return reportRecordMapper.selectReportRecordList(reportName, templateId, status).stream()
+                .filter(row -> ReportAccess.readable(row.getGenerateBy())).toList();
     }
 
     @Override
     public ReportRecord getReportById(Long id) {
         ReportRecord record = reportRecordMapper.selectReportRecordById(id);
-        if (record == null) {
-            throw new ServiceException("报表记录不存在");
+        if (record == null || !ReportAccess.readable(record.getGenerateBy())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
         }
         return record;
     }
@@ -255,8 +272,8 @@ public class ReportServiceImpl implements ReportService {
     @Override
     public void downloadReport(Long id, HttpServletResponse response) {
         ReportRecord record = getReportById(id);
-        if (record == null) {
-            throw new ServiceException("报表记录不存在");
+        if (record == null || !ReportAccess.readable(record.getGenerateBy())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
         }
         
         // 检查报表状态
@@ -267,14 +284,14 @@ public class ReportServiceImpl implements ReportService {
         // 检查文件是否存在
         String filePath = record.getFilePath();
         File file = new File(filePath);
-        if (!file.exists()) {
+        if (!file.isFile() || !file.toPath().toAbsolutePath().normalize().startsWith(Path.of(reportStoragePath).toAbsolutePath().normalize()) || record.getExpireTime().before(new Date())) {
             throw new ServiceException("报表文件不存在");
         }
         
         // 设置响应头
         String fileName = record.getReportName() + "." + record.getReportFormat().toLowerCase();
         response.setContentType(getContentType(record.getReportFormat()));
-        response.setHeader("Content-Disposition", "attachment; filename=" + fileName);
+        response.setHeader("Content-Disposition", ContentDisposition.attachment().filename(fileName, StandardCharsets.UTF_8).build().toString());
         
         // 写入响应
         try (FileInputStream fis = new FileInputStream(file);
@@ -288,9 +305,7 @@ public class ReportServiceImpl implements ReportService {
             os.flush();
             
             // 更新下载次数
-            record.setDownloadCount(record.getDownloadCount() + 1);
-            record.setUpdateTime(new Date());
-            reportRecordMapper.updateReportRecord(record);
+            jdbc.update("UPDATE report_record SET download_count=download_count+1,update_time=NOW() WHERE id=?", id);
             
         } catch (IOException e) {
             logger.error("下载报表失败", e);
@@ -348,7 +363,7 @@ public class ReportServiceImpl implements ReportService {
         // 设置响应头
         String fileName = "chart_" + chartType + "_" + System.currentTimeMillis() + "." + exportFormat.toLowerCase();
         response.setContentType(getContentType(exportFormat));
-        response.setHeader("Content-Disposition", "attachment; filename=" + fileName);
+        response.setHeader("Content-Disposition", ContentDisposition.attachment().filename(fileName, StandardCharsets.UTF_8).build().toString());
         
         try {
             // 导出图表

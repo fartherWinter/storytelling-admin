@@ -55,6 +55,8 @@ class SysLoginRegressionTest {
 
             assertEquals("test-token", service.login("admin", "test-password", "aB12", "test-id").getKey());
             verify(users).updateById(user);
+            assertTrue(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().matches("test-password", user.getPassword()));
+            assertEquals("", user.getSalt());
             verify(session).set("userName", "admin");
             verify(cache).deleteObject(captchaKey);
             stp.verify(() -> StpUtil.login(1L));

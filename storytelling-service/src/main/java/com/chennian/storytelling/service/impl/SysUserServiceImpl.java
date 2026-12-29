@@ -12,7 +12,9 @@ import com.chennian.storytelling.bean.param.UserProfileParam;
 import com.chennian.storytelling.common.constant.UserConstants;
 import com.chennian.storytelling.common.exception.ServiceException;
 import com.chennian.storytelling.common.exception.StorytellingBindException;
-import com.chennian.storytelling.common.redis.RedisCache;
+import cn.dev33.satoken.stp.StpUtil;
+import java.util.Arrays;
+import java.util.Objects;
 import com.chennian.storytelling.common.utils.SpringUtils;
 import com.chennian.storytelling.common.utils.StringUtils;
 import com.chennian.storytelling.dao.*;
@@ -39,33 +41,32 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
     private final SysUserPostMapper sysUserPostMapper;
 
     private final SysUserRoleMapper sysUserRoleMapper;
-    private final RedisCache redisCache;
 
 
-    public SysUserServiceImpl (SysUserMapper sysUserMapper, SysUserPostMapper sysUserPostMapper, SysUserRoleMapper sysUserRoleMapper,
-                               RedisCache redisCache) {
+
+    public SysUserServiceImpl (SysUserMapper sysUserMapper, SysUserPostMapper sysUserPostMapper, SysUserRoleMapper sysUserRoleMapper) {
         this.sysUserMapper = sysUserMapper;
 
         this.sysUserPostMapper = sysUserPostMapper;
         this.sysUserRoleMapper = sysUserRoleMapper;
-        this.redisCache = redisCache;
+
     }
 
     private static final String[] MOBILE_UNREAL = {"170", "162", "165", "171", "167"};
 
     @Override
     public List<SysUser> selectAllocatedList(SysUser user) {
-        return List.of();
+        return sysUserMapper.selectAllocatedList(user);
     }
 
     @Override
     public List<SysUser> selectUnallocatedList(SysUser user) {
-        return List.of();
+        return sysUserMapper.selectUnallocatedList(user);
     }
 
     @Override
     public SysUser selectUserByUserName(String userName) {
-        return null;
+        return sysUserMapper.selectUserByName(userName);
     }
 
     /**
@@ -76,7 +77,14 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      */
     @Override
     public SysUser selectUserById(Long userId) {
-        return sysUserMapper.selectUserById(userId);
+        SysUser user = sysUserMapper.selectUserById(userId);
+        if (user != null) {
+            user.setRoleIds(sysUserMapper.selectRoleIds(userId));
+            user.setPostIds(sysUserMapper.selectPostIds(userId));
+            if (user.getRoleIds().length > 0) user.setRoleId(user.getRoleIds()[0]);
+            if (user.getPostIds().length > 0) user.setPostId(user.getPostIds()[0]);
+        }
+        return user;
     }
 
     @Override
@@ -157,8 +165,23 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      */
     @Override
     public void checkUserDataScope(Long userId) {
-        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId())) {
-            throw new ServiceException("用户数据权限策略尚未配置，仅管理员可操作");
+        Long actor = SecurityUtils.getUserId();
+        if (!SecurityUtils.isAdmin(actor) && sysUserMapper.countAccessibleUsers(actor, userId) == 0) {
+            throw new SecurityException("用户不在授权数据范围内");
+        }
+    }
+
+    private void checkTarget(Long id) {
+        if (id == null || SysUser.isAdmin(id) || id.equals(SecurityUtils.getUserId())) {
+            throw new SecurityException("不允许修改管理员或当前账号");
+        }
+        checkUserDataScope(id);
+    }
+
+    private void checkDepartment(Long dept) {
+        Long actor = SecurityUtils.getUserId();
+        if (dept != null && !SysUser.isAdmin(actor) && !sysUserMapper.accessibleDepts(actor).contains(dept)) {
+            throw new SecurityException("部门不在授权数据范围内");
         }
     }
 
@@ -171,7 +194,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int insertUser(SysUser user) {
-        //新增用户信息
+        checkDepartment(user.getDeptId());
+        user.setUserId(null);
+        user.setPassword(SysPasswords.encode(user.getPassword()));
+        user.setSalt("");
         int rows = sysUserMapper.insertUser(user);
         //新增用户岗位关联
         insertUserPost(user);
@@ -186,7 +212,14 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      * @param user 用户对象
      */
     private void insertUserRole(SysUser user) {
-        this.insertUserRole(user.getUserId(), user.getRoleId());
+        Long[] roles = assignments(user.getRoleIds(), user.getRoleId());
+        if (Arrays.asList(roles).contains(1L)) throw new SecurityException("不能分配内置管理员角色");
+        this.insertUserRole(user.getUserId(), roles);
+    }
+
+    private Long[] assignments(Long[] many, Long single) {
+        Long[] ids = many == null ? new Long[]{single} : many;
+        return Arrays.stream(ids).filter(Objects::nonNull).distinct().toArray(Long[]::new);
     }
 
     /**
@@ -228,26 +261,20 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      * @param user 用户对象
      */
     private void insertUserPost(SysUser user) {
-        SysUserPost userPost=new SysUserPost();
-        userPost.setUserId(user.getUserId());
-        userPost.setPostId(user.getPostId());
-        sysUserPostMapper.insert(userPost);
-//        Long[] posts = user.getPostIds();
-//        if (StringUtils.isNotEmpty(posts)) {
-//            // 新增用户与岗位管理
-//            List<SysUserPost> list = new ArrayList<SysUserPost>(posts.length);
-//            for (Long postId : posts) {
-//                SysUserPost up = new SysUserPost();
-//                up.setUserId(user.getUserId());
-//                up.setPostId(postId);
-//                list.add(up);
-//            }
-//            sysUserPostMapper.batchUserPost(list);
-//        }
+        List<SysUserPost> rows = new ArrayList<>();
+        for (Long id : assignments(user.getPostIds(), user.getPostId())) {
+            SysUserPost row = new SysUserPost();
+            row.setUserId(user.getUserId());
+            row.setPostId(id);
+            rows.add(row);
+        }
+        if (!rows.isEmpty()) sysUserPostMapper.batchUserPost(rows);
     }
 
     @Override
     public boolean registerUser(SysUser sysUser) {
+        sysUser.setPassword(SysPasswords.encode(sysUser.getPassword()));
+        sysUser.setSalt("");
         return sysUserMapper.insertUser(sysUser) > 0;
     }
 
@@ -255,16 +282,33 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
     @Transactional(rollbackFor = Exception.class)
     public int updateUser(SysUser user) {
         Long userId = user.getUserId();
-        sysUserRoleMapper.deleteUserRoleByUserId(userId);
-        insertUserRole(user);
-        sysUserPostMapper.deleteUserPostByUserId(userId);
-        insertUserPost(user);
-        return sysUserMapper.updateUser(user);
+        checkTarget(userId);
+        checkDepartment(user.getDeptId());
+        user.setPassword(null);
+        user.setSalt(null);
+        if (user.getRoleIds() != null || user.getRoleId() != null) {
+            sysUserRoleMapper.deleteUserRoleByUserId(userId);
+            insertUserRole(user);
+        }
+        if (user.getPostIds() != null || user.getPostId() != null) {
+            sysUserPostMapper.deleteUserPostByUserId(userId);
+            insertUserPost(user);
+        }
+        int updated = sysUserMapper.updateUser(user);
+        if (updated == 0) throw new StorytellingBindException("用户不存在");
+        if (user.getStatus() != null && user.getStatus() != 0) StpUtil.logout(userId);
+        return updated;
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void insertUserAuth(Long userId, Long[] roleIds) {
-
+        checkTarget(userId);
+        SysUser user = new SysUser();
+        user.setUserId(userId);
+        user.setRoleIds(roleIds);
+        sysUserRoleMapper.deleteUserRoleByUserId(userId);
+        insertUserRole(user);
     }
 
     /**
@@ -275,7 +319,17 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      */
     @Override
     public int updateUserStatus(SysUser user) {
-        return sysUserMapper.updateUser(user);
+        checkTarget(user.getUserId());
+        if (user.getStatus() == null || (user.getStatus() != 0 && user.getStatus() != 1)) {
+            throw new StorytellingBindException("用户状态无效");
+        }
+        SysUser change = new SysUser();
+        change.setUserId(user.getUserId());
+        change.setStatus(user.getStatus());
+        change.setUpdateBy(SecurityUtils.getUserName());
+        int rows = sysUserMapper.updateUser(change);
+        if (user.getStatus() != 0) StpUtil.logout(user.getUserId());
+        return rows;
     }
 
     /**
@@ -300,12 +354,18 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
      */
     @Override
     public int resetUserPwd(String userName, String password) {
-        return sysUserMapper.resetUserPwd(userName, password);
+        SysUser user = sysUserMapper.selectUserByName(userName);
+        if (user == null) throw new StorytellingBindException("用户不存在");
+        checkTarget(user.getUserId());
+        int rows = sysUserMapper.resetUserPwd(userName, SysPasswords.encode(password));
+        StpUtil.logout(user.getUserId());
+        return rows;
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deleteUserById(Long userId) {
-        return 0;
+        return deleteUserByIds(new Long[]{userId});
     }
 
     /**
@@ -317,6 +377,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int deleteUserByIds(Long[] userIds) {
+        for (Long id : userIds) checkTarget(id);
+        for (Long id : userIds) StpUtil.logout(id);
         //删除用户与角色关联
         sysUserRoleMapper.deleteUserRole(userIds);
         //删除用户与岗位关联
@@ -338,7 +400,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
     @Override
     @Transactional(rollbackFor = Exception.class)
     public IPage<SysUser> findByPage(IPage<SysUser> page, SysUserSearchBo sysUserSearchBo) {
-        return sysUserMapper.findByPage(page, sysUserSearchBo);
+        return sysUserMapper.findByPage(page, sysUserSearchBo, SecurityUtils.getUserId());
     }
 
     /**
@@ -359,11 +421,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
         if (StringUtils.isNull(user)) {
             throw new StorytellingBindException("用户状态失效，请重新登陆");
         }
-        if (!user.getPassword().equals(oldPassword)) {
+        if (!SysPasswords.verify(user, oldPassword)) {
             throw new StorytellingBindException("旧密码错误");
         }
-        user.setPassword(newPassword);
-        return sysUserMapper.updateUser(user);
+        int rows = sysUserMapper.resetUserPwd(user.getUserName(), SysPasswords.encode(newPassword));
+        StpUtil.logout(user.getUserId());
+        return rows;
     }
 
     /**

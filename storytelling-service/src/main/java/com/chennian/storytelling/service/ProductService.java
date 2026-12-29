@@ -16,6 +16,7 @@ import java.util.Map;
  * @author chennian
  */
 public interface ProductService extends IService<Product> {
+    List<Map<String, Object>> categories();
 
     /**
      * 分页查询产品列表

@@ -84,7 +84,7 @@ public interface CustomerService extends IService<Customer> {
      * @param followup 跟进信息
      * @return 结果
      */
-    int addFollowupRecord(Map<String, Object> followup);
+    int addFollowupRecord(CustomerFollowupVO followup);
     
     /**
      * 根据条件查询客户列表

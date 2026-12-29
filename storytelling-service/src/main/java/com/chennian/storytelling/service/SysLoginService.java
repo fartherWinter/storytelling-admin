@@ -16,7 +16,11 @@ public interface SysLoginService {
      * @param uuid     唯一标识
      * @return 结果
      */
-    Token login(String username, String password, String code, String uuid);
+    default Token login(String username, String password, String code, String uuid) {
+        return login(username, password, code, uuid, null);
+    }
+
+    Token login(String username, String password, String code, String uuid, Long sessionSeconds);
 
     /**
      * 校验验证码

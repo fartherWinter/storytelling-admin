@@ -12,7 +12,7 @@ public class AdminAuthenticationConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new SaInterceptor(handler -> StpUtil.checkLogin()))
                 .addPathPatterns("/**")
-                .excludePathPatterns("/sys/login/login", "/sys/login/captchaImage", "/error")
+                .excludePathPatterns("/sys/login/login", "/sys/login/captchaImage", "/error", "/api/conference/ws/**")
                 .order(-100);
     }
 }

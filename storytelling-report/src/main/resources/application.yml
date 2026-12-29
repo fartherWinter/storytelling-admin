@@ -7,10 +7,10 @@ spring:
   application:
     name: storytelling-report
   datasource:
-    driver-class-name: com.mysql.jdbc.Driver
+    driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:13306/storytelling?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
-    username: root
-    password: 12345678
+    username: ${SPRING_DATASOURCE_USERNAME:storytelling}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: GMT+8
@@ -32,7 +32,7 @@ mybatis-plus:
 # 日志配置
 logging:
   level:
-    com.chennian.storytelling: debug
+    com.chennian.storytelling: info
     org.springframework: warn
 
 # 报表配置
@@ -42,11 +42,7 @@ report:
   # 报表模板路径
   template-path: /templates/reports
   # 支持的导出格式
-  export-formats:
-    - xlsx
-    - pdf
-    - csv
-    - html
+  export-formats: xlsx,pdf,csv
   # 数据可视化配置
   visualization:
     enabled: true

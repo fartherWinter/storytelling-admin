@@ -4,6 +4,8 @@ server:
     context-path: /
 
 spring:
+  liquibase:
+    enabled: false
   application:
     name: storytelling-workflow
   profiles:

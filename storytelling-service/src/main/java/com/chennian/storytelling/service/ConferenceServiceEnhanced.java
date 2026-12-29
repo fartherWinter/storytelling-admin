@@ -20,6 +20,8 @@ public interface ConferenceServiceEnhanced extends ConferenceService {
      */
     ConferenceDTO.RoomInfo createRoomEnhanced(ConferenceDTO.CreateRoomRequest request);
 
+    String issueTicket(String roomId, String userId);
+
     /**
      * 更新房间信息
      * @param roomId 房间ID

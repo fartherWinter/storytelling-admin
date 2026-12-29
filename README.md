@@ -1,5 +1,25 @@
 # Storytelling 企业级管理系统
 
+先看[项目导览](project_introduction.md)和[服务边界](docs/ARCHITECTURE.md)。下方产品说明涉及的范围大于本地验收范围，当前可复现的业务以[验收说明](docs/ACCEPTANCE.md)为准。
+
+## Windows + Docker 一键验收
+
+在仓库根目录运行：
+
+```powershell
+pwsh -NoProfile -File ./scripts/Run-All.ps1
+```
+
+启动六个 Java 应用和管理 UI，通过网关验证登录与权限、会议、ERP 四页、库存并发、独立审批、商城核心 API、报表文件和浏览器操作。成功后打开[本地管理端](http://127.0.0.1:13000/#/login)，账号 `admin`，初始密码在本机 `.local/acceptance/credentials.json` 的 `AdminPassword`。报告位置：`.local/acceptance/reports/summary.html`。
+
+```powershell
+pwsh -NoProfile -File ./scripts/Run-All.ps1 -Resume
+pwsh -NoProfile -File ./scripts/Get-Status.ps1
+pwsh -NoProfile -File ./scripts/Stop-All.ps1
+```
+
+验收环境使用独立 Compose 项目及数据卷。原 [Admin 直连模式](dev/README.md) 仍使用 3000/8085。详见[执行计划](docs/EXECUTION_PLAN.md)、[数据库](docs/DATABASE.md)、[接口](docs/API_CONTRACT.md)和[排错](docs/TROUBLESHOOTING.md)。
+
 ## 项目简介
 
 Storytelling 是一个基于 Spring Boot 和微服务架构的企业级管理系统，集成了ERP、商城、工作流、报表等多个业务模块。系统采用前后端分离架构，支持分布式部署，具备高可用、高并发、易扩展的特点。
@@ -167,90 +187,9 @@ storytelling/
 - **日志收集**: 统一日志收集与分析
 - **健康检查**: 服务健康状态监控
 
-## 📦 快速开始
+## 运行条件
 
-### 环境要求
-
-- **JDK**: 17+
-- **Maven**: 3.6+
-- **MySQL**: 8.0+
-- **Redis**: 6.0+
-- **MongoDB**: 4.4+
-- **Node.js**: 16+
-- **Nacos**: 2.2+
-
-### 安装部署
-
-#### 1. 克隆项目
-```bash
-git clone https://github.com/your-repo/storytelling.git
-cd storytelling
-```
-
-#### 2. 数据库初始化
-```bash
-# 执行SQL脚本
-mysql -u root -p < sql/storytelling.sql
-```
-
-#### 3. 配置文件
-
-**主配置文件**
-```yaml
-# 修改 storytelling-api/src/main/resources/application-dev.yml
-spring:
-  datasource:
-    url: jdbc:mysql://localhost:3306/storytelling
-    username: ${spring.datasource.username:}
-    password: ${spring.datasource.password:}
-  
-  data:
-    mongodb:
-      host: localhost
-      port: 27017
-      database: storytelling
-    
-    redis:
-      host: localhost
-      port: 6379
-      password: ${spring.data.redis.password:}
-```
-
-**敏感信息配置**
-```yaml
-# 创建 application-secrets.yml (不提交到版本控制)
-spring:
-  datasource:
-    username: your_username
-    password: your_password
-  
-  data:
-    redis:
-      password: your_redis_password
-  
-  mail:
-    username: your_email@example.com
-    password: your_email_password
-
-# 腾讯云配置
-file:
-  tencent:
-    secretId: your_secret_id
-    secretKey: your_secret_key
-    bucketName: your_bucket_name
-```
-
-#### 4. 启动服务
-```bash
-# 启动后端服务
-mvn clean install
-java -jar storytelling-api/target/storytelling-api.jar
-
-# 启动前端服务
-cd storytelling-ui
-npm install
-npm run dev
-```
+一键验收需要 Windows、PowerShell 7.4+、JDK 17+、Maven、Node.js 20+、npm 和 Docker Desktop（Linux 容器模式）。首次运行需要下载构建依赖、浏览器与容器镜像。脚本使用 [dev/database](dev/database) 的版本化迁移；无需手动导入旧数据库脚本或启动 Nacos。原直连启动方式见 [dev/README.md](dev/README.md)。
 
 ## 🔧 配置管理
 
@@ -292,10 +231,8 @@ workflow:
 ## 📋 部署说明
 
 ### 开发环境部署
-1. 确保所有依赖服务已启动（MySQL、Redis、MongoDB、Nacos）
-2. 创建并配置 `application-secrets.yml` 文件
-3. 执行数据库初始化脚本
-4. 启动后端服务和前端服务
+
+开发管理端使用 [Start-Dev](dev/README.md)；六个应用联调用 [Run-All](docs/ACCEPTANCE.md)。两套本地环境都由脚本初始化数据库，使用独立生成的本机凭据，并关闭 Nacos 服务发现。
 
 ### 生产环境部署
 1. **容器化部署**: 支持Docker容器化部署
@@ -322,7 +259,7 @@ workflow:
 
 ## 📄 许可证
 
-本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。
+本项目采用 MIT 许可证。
 
 ## 📞 联系我们
 

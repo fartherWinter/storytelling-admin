@@ -4,7 +4,11 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
-import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Import;
+import com.chennian.storytelling.common.config.MybatisPlusConfig;
+import com.chennian.storytelling.security.common.config.SecurityConfig;
+import com.chennian.storytelling.security.common.config.TokenConfigure;
+import com.chennian.storytelling.service.impl.*;
 
 /**
  * 核心系统管理服务启动类
@@ -16,13 +20,10 @@ import org.springframework.context.annotation.ComponentScan;
 @SpringBootApplication
 @EnableDiscoveryClient
 @EnableFeignClients
-@ComponentScan(basePackages = {
-    "com.chennian.storytelling.system",
-    "com.chennian.storytelling.common",
-    "com.chennian.storytelling.service",
-    "com.chennian.storytelling.dao",
-    "com.chennian.security.admin"
-})
+@Import({MybatisPlusConfig.class, SecurityConfig.class, TokenConfigure.class,
+        SysUserServiceImpl.class, SysMenuServiceImpl.class, SysDeptServiceImpl.class,
+        SysRoleServiceImpl.class, SysPostServiceImpl.class, SysRoleMenuServiceImpl.class,
+        SysPermissionServiceImpl.class, SysAuthorization.class, SysAccessAdvice.class})
 public class SystemServiceApplication {
     
     public static void main(String[] args) {

@@ -3,10 +3,17 @@
     <!-- 页面标题 -->
     <div class="page-header">
       <h2>客户管理</h2>
-      <el-button type="primary" @click="handleAdd">
+      <el-button v-if="can('erp:customer:add')" type="primary" @click="handleAdd">
         <el-icon><Plus /></el-icon>
         新增客户
       </el-button>
+    </div>
+
+    <div class="totals" v-if="statistics" data-testid="customer-totals">
+      <span>客户总数 <strong>{{ statistics.totalCustomers }}</strong></span>
+      <span>正常客户 <strong>{{ statistics.activeCustomers }}</strong></span>
+      <span>本月新增 <strong>{{ statistics.newCustomersThisMonth }}</strong></span>
+      <span>跟进次数 <strong>{{ Object.values(statistics.followupStatistics).reduce((sum, count) => sum + count, 0) }}</strong></span>
     </div>
 
     <!-- 搜索区域 -->
@@ -49,9 +56,7 @@
         v-loading="loading"
         border
         stripe
-        @selection-change="handleSelectionChange"
       >
-        <el-table-column type="selection" width="55" />
         <el-table-column prop="customerId" label="客户ID" width="80" />
         <el-table-column prop="customerCode" label="客户编码" min-width="150" />
         <el-table-column prop="customerName" label="客户名称" min-width="150" />
@@ -71,22 +76,23 @@
               :active-value="1"
               :inactive-value="0"
               :loading="statusPending.has(row.customerId)"
-              :disabled="statusPending.has(row.customerId)"
+              :disabled="!can('erp:customer:edit') || statusPending.has(row.customerId)"
               :aria-label="`${row.customerName}状态`"
               @change="handleStatusChange(row)"
             />
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" width="170" :formatter="formatCreateTime" />
-        <el-table-column label="操作" width="200" :fixed="isCompact ? false : 'right'">
+        <el-table-column label="操作" width="240" :fixed="isCompact ? false : 'right'">
           <template #default="{ row }">
             <el-button type="primary" size="small" @click="handleView(row)">
               查看
             </el-button>
-            <el-button type="warning" size="small" @click="handleEdit(row)">
+            <el-button size="small" @click="showFollowups(row)">跟进</el-button>
+            <el-button v-if="can('erp:customer:edit')" type="warning" size="small" @click="handleEdit(row)">
               编辑
             </el-button>
-            <el-button type="danger" size="small" @click="handleDelete(row)">
+            <el-button v-if="can('erp:customer:remove')" type="danger" size="small" @click="handleDelete(row)">
               删除
             </el-button>
           </template>
@@ -100,7 +106,8 @@
           v-model:page-size="pagination.size"
           :page-sizes="[10, 20, 50, 100]"
           :total="pagination.total"
-          layout="total, sizes, prev, pager, next, jumper"
+          :layout="isCompact ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next, jumper'"
+          :pager-count="isCompact ? 5 : 7"
           @size-change="handleSizeChange"
           @current-change="handleCurrentChange"
         />
@@ -184,6 +191,33 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="followVisible" title="客户跟进" width="min(640px, calc(100% - 24px))">
+      <h3>{{ followCustomer.customerName }}</h3>
+      <el-form v-if="can('erp:customer:edit')" label-position="top" @submit.prevent="saveFollowup">
+        <el-form-item label="跟进方式">
+          <el-select v-model="followForm.followupType">
+            <el-option v-for="(label, key) in methods" :label="label" :value="key" :key="key" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="跟进内容">
+          <el-input type="textarea" v-model.trim="followForm.followupContent" placeholder="记录本次沟通内容" maxlength="1000" />
+        </el-form-item>
+        <el-form-item label="跟进结果">
+          <el-input v-model.trim="followForm.followupResult" maxlength="500" placeholder="可选" />
+        </el-form-item>
+        <el-button type="primary" native-type="submit" :loading="savingFollow" :disabled="!followForm.followupContent">添加跟进</el-button>
+      </el-form>
+      <el-divider>跟进记录</el-divider>
+      <el-empty v-if="!followups.length" description="暂无跟进记录" :image-size="52" />
+      <el-timeline v-else>
+        <el-timeline-item v-for="item in followups" :key="item.followupId"
+                          :timestamp="`${methods[item.followupType]} · ${item.followupPerson} · ${formatCreateTime(item)}`" placement="top">
+          <p class="note">{{ item.followupContent }}</p>
+          <small v-if="item.followupResult" class="note">结果：{{ item.followupResult }}</small>
+        </el-timeline-item>
+      </el-timeline>
+    </el-dialog>
+
     <!-- 客户详情对话框 -->
     <el-dialog
       v-model="detailDialogVisible"
@@ -217,7 +251,9 @@
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh } from '@element-plus/icons-vue'
+import { can } from '@/utils/permission'
 import {
+  getCustomerStatistics, getCustomerFollowup, addCustomerFollowup,
   getCustomerList,
   getCustomerById,
   createCustomer,
@@ -230,7 +266,50 @@ import {
 const loading = ref(false)
 const submitLoading = ref(false)
 const tableData = ref([])
-const selectedRows = ref([])
+const statistics = ref(null)
+const followVisible = ref(false)
+const followCustomer = ref({})
+const followups = ref([])
+const savingFollow = ref(false)
+const methods = { '1': '电话', '2': '邮件', '3': '拜访', '4': '其他' }
+const followForm = reactive({ followupType: '1', followupContent: '', followupResult: '' })
+const loadStatistics = async () => {
+  try {
+    statistics.value = (await getCustomerStatistics()).data
+  } catch {
+    statistics.value = null
+  }
+}
+const showFollowups = async row => {
+  try {
+    followups.value = (await getCustomerFollowup(row.customerId)).data
+    followCustomer.value = row
+    Object.assign(followForm, { followupType: '1', followupContent: '', followupResult: '' })
+    followVisible.value = true
+  } catch {
+    ElMessage.error('读取跟进记录失败')
+  }
+}
+const saveFollowup = async () => {
+  if (savingFollow.value || !followForm.followupContent) return
+  savingFollow.value = true
+  const customerId = followCustomer.value.customerId
+  try {
+    const response = await addCustomerFollowup({ customerId, ...followForm })
+    if (response.data !== 1) throw new Error('未保存')
+    if (customerId === followCustomer.value.customerId) {
+      followForm.followupContent = ''
+      followForm.followupResult = ''
+    }
+    loadStatistics()
+    const records = await getCustomerFollowup(customerId)
+    if (customerId === followCustomer.value.customerId) followups.value = records.data
+  } catch {
+    ElMessage.error('请刷新跟进记录确认保存结果')
+  } finally {
+    savingFollow.value = false
+  }
+}
 const dialogVisible = ref(false)
 const detailDialogVisible = ref(false)
 const dialogTitle = ref('')
@@ -373,6 +452,7 @@ const handleDelete = async (row) => {
     )
     const response = await deleteCustomer(row.customerId)
     if (response.data !== 1) throw new Error('客户未删除')
+    loadStatistics()
     ElMessage.success('删除成功')
     if (tableData.value.length === 1 && pagination.page > 1) {
       pagination.page -= 1
@@ -389,6 +469,7 @@ const handleStatusChange = async (row) => {
   try {
     const response = await updateCustomerStatus(row.customerId, row.status)
     if (response.data !== 1) throw new Error('客户状态未更新')
+    loadStatistics()
     ElMessage.success('状态更新成功')
   } catch (error) {
     ElMessage.error('状态更新失败')
@@ -397,11 +478,6 @@ const handleStatusChange = async (row) => {
   } finally {
     statusPending.delete(row.customerId)
   }
-}
-
-// 表格选择变化
-const handleSelectionChange = (selection) => {
-  selectedRows.value = selection
 }
 
 // 分页大小变化
@@ -434,6 +510,7 @@ const handleSubmit = () => {
           ElMessage.success('创建成功')
         }
         dialogVisible.value = false
+        loadStatistics()
         getList()
       } catch (error) {
         ElMessage.error(isEdit.value ? '更新失败' : '创建失败')
@@ -481,6 +558,7 @@ const getTypeText = (type) => {
 // 页面加载时获取数据
 onMounted(() => {
   compactMedia.addEventListener('change', updateCompact)
+  loadStatistics()
   getList()
 })
 
@@ -488,6 +566,15 @@ onBeforeUnmount(() => compactMedia.removeEventListener('change', updateCompact))
 </script>
 
 <style scoped>
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 30px;
+  margin-bottom: 20px;
+  color: #606266;
+}
+.totals strong { margin-left: 6px; color: #303133; font-size: 20px; }
+.note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .customer-management {
   padding: 20px;
 }

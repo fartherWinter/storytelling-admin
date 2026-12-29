@@ -94,12 +94,16 @@ public class SysUser implements Serializable {
      * 密码
      */
     @TableField(value = "password")
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @lombok.ToString.Exclude
     private String password;
 
     /**
      * 盐加密
      */
     @TableField(value = "salt")
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @lombok.ToString.Exclude
     private String salt;
 
     /**

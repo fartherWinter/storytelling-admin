@@ -123,7 +123,7 @@ public class SysMenu implements Serializable {
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @TableField(exist = false)
-    private Map<String, Object> params;
+    private Map<String, Object> params = new java.util.HashMap<>();
     /**
      * 子菜单
      */

@@ -23,6 +23,12 @@ import java.util.Map;
 @RequestMapping("/api")
 @Tag(name = "报表中心", description = "报表模板管理、报表生成和导出相关接口")
 public class ReportController {
+    @org.springframework.web.bind.annotation.ExceptionHandler(com.chennian.storytelling.common.exception.ServiceException.class)
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+    public ServerResponseEntity<Void> invalidReport(com.chennian.storytelling.common.exception.ServiceException error) {
+        return ServerResponseEntity.showFailMsg(error.getMessage());
+    }
+
 
     @Autowired
     private ReportService reportService;

@@ -1,5 +1,7 @@
 package com.chennian.storytelling.admin.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+
 import com.chennian.storytelling.common.annotation.EventTrack;
 import com.chennian.storytelling.common.enums.BusinessType;
 import com.chennian.storytelling.common.enums.ModelType;
@@ -33,6 +35,7 @@ public class SupplierController {
     /**
      * 查询供应商列表
      */
+    @SaCheckPermission("erp:supplier:list")
     @PostMapping("/page")
     @Operation(summary = "供应商列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "供应商列表")
@@ -44,6 +47,7 @@ public class SupplierController {
     /**
      * 获取供应商详细信息
      */
+    @SaCheckPermission("erp:supplier:list")
     @PostMapping("/info/{supplierId}")
     @Operation(summary = "供应商详情")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "供应商详情")
@@ -55,6 +59,7 @@ public class SupplierController {
     /**
      * 新增供应商
      */
+    @SaCheckPermission("erp:supplier:add")
     @PostMapping("/add")
     @Operation(summary = "新增供应商")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, operatorType = OperatorType.MANAGE, description = "新增供应商")
@@ -65,6 +70,7 @@ public class SupplierController {
     /**
      * 修改供应商
      */
+    @SaCheckPermission("erp:supplier:edit")
     @PostMapping("/update")
     @Operation(summary = "修改供应商")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, operatorType = OperatorType.MANAGE, description = "修改供应商")
@@ -75,6 +81,7 @@ public class SupplierController {
     /**
      * 删除供应商
      */
+    @SaCheckPermission("erp:supplier:remove")
     @PostMapping("/remove/{supplierIds}")
     @Operation(summary = "删除供应商")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.DELETE, operatorType = OperatorType.MANAGE, description = "删除供应商")
@@ -85,6 +92,7 @@ public class SupplierController {
     /**
      * 供应商状态修改
      */
+    @SaCheckPermission("erp:supplier:edit")
     @PostMapping("/changeStatus")
     @Operation(summary = "供应商状态修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, operatorType = OperatorType.MANAGE, description = "供应商状态修改")
@@ -95,6 +103,7 @@ public class SupplierController {
     /**
      * 供应商评估记录
      */
+    @SaCheckPermission("erp:supplier:list")
     @PostMapping("/evaluation/{supplierId}")
     @Operation(summary = "供应商评估记录")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "供应商评估记录")
@@ -106,6 +115,7 @@ public class SupplierController {
     /**
      * 添加供应商评估记录
      */
+    @SaCheckPermission("erp:supplier:edit")
     @PostMapping("/evaluation/add")
     @Operation(summary = "添加评估记录")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, operatorType = OperatorType.MANAGE, description = "添加评估记录")
@@ -116,6 +126,7 @@ public class SupplierController {
     /**
      * 供应商合作历史
      */
+    @SaCheckPermission("erp:supplier:list")
     @PostMapping("/history/{supplierId}")
     @Operation(summary = "供应商合作历史")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "供应商合作历史")

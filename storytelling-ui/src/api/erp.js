@@ -38,12 +38,11 @@ export function adjustProductStock(productId, data) {
   return request({ url: `/erp/product/stock/${productId}`, method: 'post', data })
 }
 
-export function createStockCheck() {
-  return Promise.reject(new Error('当前后端未实现盘点计划，请使用库存盘点接口提交实际盘点明细'))
-}
-
-export function createStockTransfer() {
-  return Promise.reject(new Error('当前后端未实现调拨单，请使用库存调拨接口提交实际商品和数量'))
+export function getStockProducts(params) {
+  return request({
+    url: '/erp/inventory/product/list', method: 'post',
+    params: { 'param.current': 1, 'param.size': 50, ...params }
+  })
 }
 
 // ========================= 客户管理 API =========================
@@ -146,6 +145,10 @@ export function getCustomerFollowup(customerId) {
     url: `/erp/customer/followup/${customerId}`,
     method: 'post'
   })
+}
+
+export function addCustomerFollowup(data) {
+  return request({ url: '/erp/customer/followup/add', method: 'post', data })
 }
 
 // ========================= 产品管理 API =========================

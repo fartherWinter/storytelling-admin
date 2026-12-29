@@ -1,5 +1,6 @@
 package com.chennian.storytelling.admin.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.dev33.satoken.annotation.SaMode;
 import cn.hutool.core.date.DateUtil;
@@ -24,7 +25,6 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/sys/role")
-@SaCheckRole(value = {"admin", "super admin"}, mode = SaMode.OR)
 @Tag(name = "角色管理")
 public class SysRoleController {
     private SysRoleService sysRoleService;
@@ -38,16 +38,17 @@ public class SysRoleController {
      * 角色列表信息
      */
     @PostMapping("/page")
+    @SaCheckPermission("system:role:list")
     @Operation(summary = "角色列表")
     public ServerResponseEntity<IPage<SysRole>> page(SysRoleSearchBo sysRoleSearchBo, PageParam<SysRole> page) {
         Integer user = SecurityUtils.getUser();
         IPage<SysRole> sysRoleIPage = sysRoleService.page(page, new LambdaQueryWrapper<SysRole>()
-                .like(!sysRoleSearchBo.getRoleName().isEmpty(), SysRole::getRoleName, sysRoleSearchBo.getRoleName())
-                .like(!sysRoleSearchBo.getRoleKey().isEmpty(), SysRole::getRoleKey, sysRoleSearchBo.getRoleKey())
-                .eq(!sysRoleSearchBo.getStatus().isEmpty(), SysRole::getStatus, sysRoleSearchBo.getStatus())
+                .like(org.springframework.util.StringUtils.hasText(sysRoleSearchBo.getRoleName()), SysRole::getRoleName, sysRoleSearchBo.getRoleName())
+                .like(org.springframework.util.StringUtils.hasText(sysRoleSearchBo.getRoleKey()), SysRole::getRoleKey, sysRoleSearchBo.getRoleKey())
+                .eq(org.springframework.util.StringUtils.hasText(sysRoleSearchBo.getStatus()), SysRole::getStatus, sysRoleSearchBo.getStatus())
                 .eq(SysRole::getDelFlag, '0')
-                .ge(!sysRoleSearchBo.getStartTime().isEmpty(), SysRole::getCreateTime, DateUtil.parse(sysRoleSearchBo.getStartTime()))
-                .le(!sysRoleSearchBo.getEndTime().isEmpty(), SysRole::getCreateTime, DateUtil.parse(sysRoleSearchBo.getEndTime()))
+                .ge(org.springframework.util.StringUtils.hasText(sysRoleSearchBo.getStartTime()), SysRole::getCreateTime, sysRoleSearchBo.getStartTime())
+                .le(org.springframework.util.StringUtils.hasText(sysRoleSearchBo.getEndTime()), SysRole::getCreateTime, sysRoleSearchBo.getEndTime())
                 .orderByAsc(SysRole::getRoleSort)
         );
         return ServerResponseEntity.success(sysRoleIPage);
@@ -57,6 +58,7 @@ public class SysRoleController {
      * 根据角色编号获取详细信息
      */
     @PostMapping("/getInfo/{sysRoleId}")
+    @SaCheckPermission("system:role:query")
     @Operation(summary = "根据角色编号获取详细信息")
     public ServerResponseEntity<SysRole> info(@PathVariable("sysRoleId") Long roleId) {
         return ServerResponseEntity.success(sysRoleService.selectRoleById(roleId));
@@ -66,6 +68,7 @@ public class SysRoleController {
      * 状态修改
      */
     @PostMapping("/changeStatus")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "状态修改")
     public ServerResponseEntity<Integer> changeStatus(@RequestBody SysRole role) {
         return ServerResponseEntity.success(sysRoleService.updateRoleStatus(role));
@@ -75,6 +78,7 @@ public class SysRoleController {
      * 修改保存角色
      */
     @PostMapping("/edit")
+    @SaCheckPermission("system:role:edit")
     @Operation(summary = "修改")
     public ServerResponseEntity<Integer> edit(@Validated @RequestBody SysRole sysRole) {
         if (!sysRoleService.checkRoleNameUnique(sysRole)) {
@@ -90,6 +94,7 @@ public class SysRoleController {
      * 新增角色
      */
     @PostMapping("/add")
+    @SaCheckPermission("system:role:add")
     @Operation(summary = "新增")
     public ServerResponseEntity<Integer> add(@Validated @RequestBody SysRole sysRole) {
         if (!sysRoleService.checkRoleNameUnique(sysRole)) {
@@ -105,6 +110,7 @@ public class SysRoleController {
      * 删除角色信息
      */
     @PostMapping("/remove/{roleIds}")
+    @SaCheckPermission("system:role:remove")
     @Operation(summary = "删除")
     public ServerResponseEntity<Integer> remove(@PathVariable("roleIds") Long[] roleIds) {
         return ServerResponseEntity.success(sysRoleService.deleteRoleByIds(roleIds));

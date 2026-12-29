@@ -28,7 +28,7 @@ public class CommonFilter implements GlobalFilter, Ordered {
                 //将获取的真实ip存入header微服务方便获取
                 .header("X-Real-IP", exchange.getRequest().getRemoteAddress().getHostString())
                 .build();
-        log.info(exchange.getRequest().getURI().toString());
+        log.info(exchange.getRequest().getPath().value());
         return chain.filter(exchange.mutate().request(request).build());
     }
 

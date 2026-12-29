@@ -1,5 +1,6 @@
 package com.chennian.storytelling.admin.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.chennian.security.admin.util.SecurityUtils;
 import com.chennian.storytelling.bean.model.SysDept;
 import com.chennian.storytelling.common.constant.UserConstants;
@@ -13,6 +14,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * @author by chennian
@@ -28,10 +30,20 @@ public class SysDeptController {
     }
 
 
+    @PostMapping("/roleDeptTreeselect/{roleId}")
+    @SaCheckPermission("system:dept:list")
+    @Operation(summary = "查询角色授权部门树")
+    public ServerResponseEntity<Map<String, Object>> roleDeptTree(@PathVariable Long roleId) {
+        return ServerResponseEntity.success(Map.of(
+                "depts", sysDeptService.selectDeptTreeList(new SysDept()),
+                "checkedKeys", sysDeptService.selectDeptListByRoleId(roleId)));
+    }
+
     /**
      * 列表数据查询
      */
     @PostMapping("/list")
+    @SaCheckPermission("system:dept:list")
     @Operation(summary = "列表")
     public ServerResponseEntity<List<SysDept>> list(@RequestBody SysDept dept) {
         Integer user = SecurityUtils.getUser();
@@ -43,6 +55,7 @@ public class SysDeptController {
      * 查询部门列表（排除节点）
      */
     @PostMapping("/list/exclude/{deptId}")
+    @SaCheckPermission("system:dept:list")
     @Operation(summary = "查询部门列表-排除节点")
     public ServerResponseEntity<List<SysDept>> excludeChild(@PathVariable(value = "deptId", required = false) Long deptId) {
         List<SysDept> depts = sysDeptService.selectDeptList(new SysDept());
@@ -57,6 +70,7 @@ public class SysDeptController {
      * @return
      */
     @PostMapping("/info/{sysDepId}")
+    @SaCheckPermission("system:dept:query")
     @Operation(summary = "根据部门编号获取详细信息")
     public ServerResponseEntity<SysDept> info(@PathVariable("sysDepId") String sysDepId) {
         // 校验部门是否有数据权限
@@ -71,6 +85,7 @@ public class SysDeptController {
      * @return
      */
     @PostMapping("/update")
+    @SaCheckPermission("system:dept:edit")
     @Operation(summary = "修改")
     public ServerResponseEntity<Integer> update(@RequestBody SysDept sysDept) {
         Long deptId = sysDept.getDeptId();
@@ -92,6 +107,7 @@ public class SysDeptController {
      * 新增部门信息
      */
     @PostMapping("/add")
+    @SaCheckPermission("system:dept:add")
     @Operation(summary = "新增部门信息")
     public ServerResponseEntity<Integer> add(@Validated @RequestBody SysDept sysDept) {
         if (!sysDeptService.checkDeptNameUnique(sysDept)) {
@@ -106,6 +122,7 @@ public class SysDeptController {
      * 删除部门信息
      */
     @PostMapping("/delete/{deptId}")
+    @SaCheckPermission("system:dept:remove")
     @Operation(summary = "删除")
     public ServerResponseEntity<Integer> remove(@PathVariable("deptId") Long deptId) {
         if (sysDeptService.hasChildByDeptId(deptId)) {
@@ -123,6 +140,7 @@ public class SysDeptController {
      * 状态修改
      */
     @PostMapping("/changeStatus")
+    @SaCheckPermission("system:dept:edit")
     @Operation(summary = "状态修改")
     public ServerResponseEntity<Integer> quickEnable(@RequestBody SysDept dept) {
         return ServerResponseEntity.success(sysDeptService.changeStatus(dept));

@@ -3,8 +3,13 @@ package com.chennian.storytelling.dao;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.chennian.storytelling.bean.model.Inventory;
+import com.chennian.storytelling.bean.model.Warehouse;
+import com.chennian.storytelling.bean.vo.mall.InventoryStatisticsVO;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.Date;
 import java.util.List;
@@ -15,6 +20,44 @@ import java.util.List;
  */
 @Mapper
 public interface InventoryMapper extends BaseMapper<Inventory> {
+    IPage<Inventory> stockPage(IPage<Inventory> page, @Param("filter") Inventory filter);
+
+    List<Inventory> stockWarnings();
+
+    @Select("SELECT COALESCE(SUM(quantity), 0) FROM erp_inventory WHERE product_id = #{id}")
+    Integer totalStock(@Param("id") Long productId);
+
+    @Select("""
+            SELECT COALESCE(SUM(i.quantity),0) AS total_quantity,
+                   COALESCE(SUM(i.quantity * p.purchase_price),0) AS total_value,
+                   COUNT(DISTINCT i.product_id) AS product_count,
+                   COUNT(CASE WHEN i.status IN ('1','2') THEN 1 END) AS warning_count
+            FROM erp_inventory i JOIN erp_product p ON p.product_id = i.product_id
+            """)
+    InventoryStatisticsVO stockStatistics();
+
+    @Insert("""
+            INSERT INTO erp_inventory_operation (business_no, request_body, operator_id)
+            VALUES (#{number}, #{body}, #{userId})
+            ON DUPLICATE KEY UPDATE business_no = business_no
+            """)
+    void claim(@Param("number") String businessNo, @Param("body") String requestBody, @Param("userId") Long userId);
+
+    @Select("""
+            SELECT affected_rows FROM erp_inventory_operation
+            WHERE business_no = #{number} AND BINARY request_body = BINARY #{body} AND operator_id = #{userId}
+            FOR UPDATE
+            """)
+    Integer previousResult(@Param("number") String businessNo, @Param("body") String requestBody, @Param("userId") Long userId);
+
+    @Update("UPDATE erp_inventory_operation SET affected_rows = #{rows} WHERE business_no = #{number} AND affected_rows = 0")
+    int finish(@Param("number") String businessNo, @Param("rows") int rows);
+
+    @Select("SELECT * FROM erp_warehouse WHERE id = #{id} AND status = 1 FOR SHARE")
+    Warehouse activeWarehouse(@Param("id") Long warehouseId);
+
+    @Select("SELECT * FROM erp_inventory WHERE product_id = #{product} AND warehouse_id = #{warehouse} FOR UPDATE")
+    Inventory lockStock(@Param("product") Long productId, @Param("warehouse") Long warehouseId);
     
     /**
      * 更新产品库存数量（带乐观锁）

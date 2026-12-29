@@ -1,15 +1,19 @@
 <template>
   <div class="video-conference-container">
     <div class="conference-header">
-      <h2>{{ $t('conference.title') }}</h2>
+      <h2>{{ roomName }}</h2>
       <div class="room-info">
-        <span>{{ $t('conference.roomId') }}: {{ roomId }}</span>
+        <el-tag :type="connected ? 'success' : 'info'" data-testid="connection-status">{{ connected ? '已连接' : '未连接' }}</el-tag>
+        <el-tag v-if="host">主持人</el-tag>
+        <el-button v-if="host && can('conference:room:delete')" data-testid="close-room" type="danger" plain size="small" @click="endConference">结束会议</el-button>
+        <span>会议号: {{ roomId }}</span>
         <el-button type="primary" size="small" @click="copyRoomLink">
-          {{ $t('conference.copyLink') }}
+          复制链接
         </el-button>
       </div>
     </div>
 
+    <el-alert v-if="errorText" :title="errorText" type="warning" :closable="false" />
     <div class="conference-main">
       <div class="video-grid">
         <div v-for="peer in peers" :key="peer.id" class="video-container">
@@ -18,7 +22,7 @@
             :ref="el => { if(el) videoRefs[peer.id] = el }"
             autoplay
             playsinline
-            :muted="peer.id === localPeerId"
+            :muted="peer.isLocal"
           ></video>
           <div class="peer-info">
             <span>{{ peer.displayName }}</span>
@@ -32,9 +36,9 @@
 
       <div class="conference-sidebar">
         <div class="participants-list">
-          <h3>{{ $t('conference.participants') }} ({{ peers.length }})</h3>
+          <h3>参会人 ({{ peers.length }})</h3>
           <ul>
-            <li v-for="peer in peers" :key="peer.id" :class="{ 'is-local': peer.id === localPeerId }">
+            <li v-for="peer in peers" :key="peer.id" :class="{ 'is-local': peer.isLocal }">
               <span>{{ peer.displayName }}</span>
               <div class="peer-controls">
                 <el-icon v-if="!peer.audioEnabled"><Mute /></el-icon>
@@ -44,7 +48,7 @@
           </ul>
         </div>
         <div class="chat-panel">
-          <h3>{{ $t('conference.chat') }}</h3>
+          <h3>聊天</h3>
           <div class="chat-messages" ref="chatMessagesContainer">
             <div v-for="(message, index) in chatMessages" :key="index" class="chat-message" :class="{ 'is-local': message.senderId === localPeerId }">
               <div class="message-sender">{{ message.senderName }}</div>
@@ -54,12 +58,12 @@
           </div>
           <div class="chat-input">
             <el-input
-              v-model="chatInput"
-              :placeholder="$t('conference.typeMessage')"
+              v-model="chatInput" data-testid="chat-input" maxlength="2000" :disabled="!connected"
+              placeholder="输入消息，回车发送"
               @keyup.enter="sendChatMessage"
             ></el-input>
-            <el-button type="primary" @click="sendChatMessage">
-              {{ $t('conference.send') }}
+            <el-button type="primary" :disabled="!connected" @click="sendChatMessage">
+              发送
             </el-button>
           </div>
         </div>
@@ -70,28 +74,28 @@
       <el-button 
         :type="audioEnabled ? 'info' : 'danger'"
         circle
-        @click="toggleAudio"
+        :aria-label="audioEnabled ? '关闭麦克风' : '打开麦克风'" @click="toggleAudio"
       >
         <el-icon><Microphone v-if="audioEnabled" /><Mute v-else /></el-icon>
       </el-button>
       <el-button 
         :type="videoEnabled ? 'info' : 'danger'"
         circle
-        @click="toggleVideo"
+        :aria-label="videoEnabled ? '关闭摄像头' : '打开摄像头'" @click="toggleVideo"
       >
         <el-icon><VideoCamera v-if="videoEnabled" /><Hide v-else /></el-icon>
       </el-button>
       <el-button 
         type="primary"
         circle
-        @click="toggleScreenSharing"
+        :aria-label="isScreenSharing ? '停止共享屏幕' : '共享屏幕'" @click="toggleScreenSharing"
       >
         <el-icon><Monitor /></el-icon>
       </el-button>
       <el-button 
         type="danger"
         circle
-        @click="leaveConference"
+        aria-label="离开会议" data-testid="leave-room" @click="leaveConference"
       >
         <el-icon><SwitchButton /></el-icon>
       </el-button>
@@ -100,11 +104,13 @@
 </template>
 
 <script>
-import { ref, onMounted, onBeforeUnmount, reactive } from 'vue'
+import { ref, onMounted, onBeforeUnmount, reactive, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Microphone, Mute, VideoCamera, Hide, Monitor, SwitchButton } from '@element-plus/icons-vue'
-import { useConferenceStore } from '@/stores/conference'
+import request from '@/utils/request'
+import {can} from '@/utils/permission'
+import { getRoom, joinRoom as admit, closeRoom, connectRoom, leaveRoom as release } from '@/api/conference'
 
 export default {
   name: 'VideoConference',
@@ -119,7 +125,7 @@ export default {
   setup() {
     const route = useRoute()
     const router = useRouter()
-    const conferenceStore = useConferenceStore()
+
     
     // 状态变量
     const roomId = ref(route.params.roomId || 'default-room')
@@ -139,58 +145,74 @@ export default {
     let screenStream = null
     let rtcPeerConnections = {}
     
-    // 初始化会议
+    const connected = ref(false)
+    const host = ref(false)
+    const errorText = ref('')
+    const roomName = ref('视频会议')
+    let password = ''
+    let stopped = false
+    let retryTimer
+    let retryCount = 0
+    const pendingCandidates = new Map()
+
     onMounted(async () => {
       try {
-        // 初始化WebSocket连接
-        initializeSocket()
-        
-        // 获取本地媒体流
+        const [{ data: room }, { data: identity }] = await Promise.all([
+          getRoom(roomId.value), request.post('/sys/login/getInfo')
+        ])
+        roomName.value = room.name
+        if (['CLOSED', 'ENDED'].includes(room.status)) {
+          errorText.value = '会议已结束'
+          return
+        }
+        if (room.isPrivate && String(identity.user.userId) !== room.hostId) {
+          const answer = await ElMessageBox.prompt('请输入入会密码', room.name, { inputType: 'password' })
+          password = answer.value
+        }
         await getLocalMedia()
-        
-        // 加入房间
-        joinRoom()
-        
-        // 添加窗口关闭事件监听
+        if (stopped) return
+        await initializeSocket()
         window.addEventListener('beforeunload', handleBeforeUnload)
       } catch (error) {
-        console.error('初始化会议失败:', error)
-        ElMessage.error('初始化会议失败，请检查摄像头和麦克风权限')
+        errorText.value = error.response?.data?.msg || '未能加入会议，请检查会议号或入会密码'
       }
     })
-    
-    // 组件销毁前清理资源
+
     onBeforeUnmount(() => {
       leaveRoom()
       window.removeEventListener('beforeunload', handleBeforeUnload)
     })
-    
-    // 初始化WebSocket连接
-    const initializeSocket = () => {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const wsUrl = `${protocol}//${window.location.host}/api/conference/ws/${roomId.value}`
-      
-      socket = new WebSocket(wsUrl)
-      
-      socket.onopen = () => {
-        console.log('WebSocket连接已建立')
-      }
-      
-      socket.onmessage = (event) => {
-        const message = JSON.parse(event.data)
-        handleSignalingMessage(message)
-      }
-      
-      socket.onerror = (error) => {
-        console.error('WebSocket错误:', error)
-        ElMessage.error('连接服务器失败，请稍后重试')
-      }
-      
-      socket.onclose = () => {
-        console.log('WebSocket连接已关闭')
+
+    const initializeSocket = async () => {
+      const { data } = await admit(roomId.value, {
+        password, audioEnabled: audioEnabled.value, videoEnabled: videoEnabled.value
+      })
+      if (stopped) return
+      host.value = data.isHost
+      localPeerId.value = data.peerId
+      const ws = await connectRoom(roomId.value)
+      if (stopped) { ws.close(); return }
+      socket = ws
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId: roomId.value }))
+      ws.onmessage = e => handleSignalingMessage(JSON.parse(e.data)).catch(() => {
+        if (!stopped && socket === ws) errorText.value = '连接对方媒体设备失败，仍可使用聊天'
+      })
+      ws.onclose = () => {
+        if (socket !== ws || stopped) return
+        connected.value = false
+        Object.keys(rtcPeerConnections).forEach(removePeer)
+        if (retryCount++ < 5) {
+          retryTimer = setTimeout(() => initializeSocket().catch(() => { errorText.value = '重新连接失败，请重新加入' }), 900 * retryCount)
+        } else errorText.value = '连接已中断，请重新加入'
       }
     }
-    
+
+    const endConference = async () => {
+      await closeRoom(roomId.value)
+      leaveRoom()
+      router.replace('/conference/create')
+    }
+
     // 处理信令消息
     const handleSignalingMessage = async (message) => {
       switch (message.type) {
@@ -200,11 +222,28 @@ export default {
           
         case 'room_joined':
           localPeerId.value = message.peerId
+          connected.value = true
+          retryCount = 0
+          break
+        case 'kicked':
+        case 'room_updated':
+          if (message.type === 'kicked' || ['CLOSED', 'ENDED'].includes(message.status)) {
+            leaveRoom()
+            router.replace('/conference/create')
+          }
+          break
+        case 'media_state_change': {
+          const peer = peers.value.find(p => p.id === message.peerId)
+          if (peer) peer[`${message.mediaType}Enabled`] = message.enabled
+          break
+        }
+        case 'error':
+          errorText.value = message.message
           break
           
         case 'new_peer':
           createPeerConnection(message.peerId, message.displayName, false)
-          sendOffer(message.peerId)
+          if (message.initiator) await sendOffer(message.peerId)
           break
           
         case 'peer_left':
@@ -229,179 +268,86 @@ export default {
       }
     }
     
-    // 获取本地媒体流
     const getLocalMedia = async () => {
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: {
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          }
-        })
-        
-        // 添加本地视频流
-        peers.value.push({
-          id: 'local',
-          displayName: '我',
-          audioEnabled: true,
-          videoEnabled: true,
-          isLocal: true
-        })
-        
-        // 等待DOM更新后设置视频源
-        setTimeout(() => {
-          if (videoRefs['local']) {
-            videoRefs['local'].srcObject = localStream
-          }
-        }, 0)
-      } catch (error) {
-        console.error('获取媒体设备失败:', error)
-        throw error
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+        if (stopped) { localStream.getTracks().forEach(t => t.stop()); return }
+      } catch {
+        // Chat and receiving media work even when cameras or microphones are unavailable.
+        localStream = new MediaStream()
+        audioEnabled.value = videoEnabled.value = false
+        errorText.value = '摄像头或麦克风不可用，已进入文字聊天模式'
       }
+      peers.value.push({ id: 'local', displayName: '我', isLocal: true,
+        audioEnabled: audioEnabled.value, videoEnabled: videoEnabled.value })
+      await nextTick()
+      if (videoRefs.local) videoRefs.local.srcObject = localStream
     }
-    
-    // 加入房间
-    const joinRoom = () => {
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({
-          type: 'join',
-          roomId: roomId.value,
-          displayName: '用户' + Math.floor(Math.random() * 1000)
-        }))
-      } else {
-        setTimeout(joinRoom, 1000) // 如果连接未就绪，稍后重试
+
+    const createPeerConnection = (peerId, displayName) => {
+      if (rtcPeerConnections[peerId]) return rtcPeerConnections[peerId]
+      peers.value.push({id: peerId, displayName, audioEnabled: true, videoEnabled: true, isLocal: false})
+      const stun = import.meta.env.VITE_RTC_STUN_URL
+      const peerConnection = new RTCPeerConnection({ iceServers: stun ? [{ urls: stun }] : [] })
+      if (!localStream.getTracks().length) {
+        for (const kind of ['audio', 'video']) peerConnection.addTransceiver(kind, { direction: 'recvonly' })
       }
-    }
-    
-    // 创建对等连接
-    const createPeerConnection = (peerId, displayName, isInitiator) => {
-      const peerConnection = new RTCPeerConnection({
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' }
-        ]
-      })
-      
       // 添加本地流轨道到连接
       localStream.getTracks().forEach(track => {
         peerConnection.addTrack(track, localStream)
       })
       
-      // 处理ICE候选
-      peerConnection.onicecandidate = (event) => {
-        if (event.candidate) {
-          socket.send(JSON.stringify({
-            type: 'ice_candidate',
-            candidate: event.candidate,
-            targetPeerId: peerId
-          }))
-        }
+      peerConnection.onicecandidate = ({ candidate }) => {
+        if (candidate) signal(peerId, 'ice_candidate', { candidate })
       }
-      
-      // 处理远程流
-      peerConnection.ontrack = (event) => {
-        // 检查是否已存在该对等方
-        const existingPeer = peers.value.find(p => p.id === peerId)
-        
-        if (!existingPeer) {
-          peers.value.push({
-            id: peerId,
-            displayName: displayName,
-            audioEnabled: true,
-            videoEnabled: true,
-            isLocal: false
-          })
-        }
-        
-        // 等待DOM更新后设置视频源
-        setTimeout(() => {
-          if (videoRefs[peerId]) {
-            videoRefs[peerId].srcObject = event.streams[0]
-          }
-        }, 0)
+      peerConnection.ontrack = async event => {
+        await nextTick()
+        const player = videoRefs[peerId]
+        if (player && event.streams[0]) player.srcObject = event.streams[0]
       }
-      
-      // 存储连接
       rtcPeerConnections[peerId] = peerConnection
-      
       return peerConnection
     }
-    
-    // 发送offer
-    const sendOffer = async (peerId) => {
-      const peerConnection = rtcPeerConnections[peerId]
-      
-      try {
-        const offer = await peerConnection.createOffer()
-        await peerConnection.setLocalDescription(offer)
-        
-        socket.send(JSON.stringify({
-          type: 'offer',
-          offer: offer,
-          targetPeerId: peerId
-        }))
-      } catch (error) {
-        console.error('创建offer失败:', error)
+
+    const signal = (targetPeerId, type, payload) => {
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type, targetPeerId, roomId: roomId.value, ...payload }))
       }
     }
-    
-    // 处理offer
-    const handleOffer = async (message) => {
-      const { offer, peerId, displayName } = message
-      
-      // 创建对等连接（如果不存在）
-      if (!rtcPeerConnections[peerId]) {
-        createPeerConnection(peerId, displayName, false)
-      }
-      
-      const peerConnection = rtcPeerConnections[peerId]
-      
-      try {
-        await peerConnection.setRemoteDescription(new RTCSessionDescription(offer))
-        const answer = await peerConnection.createAnswer()
-        await peerConnection.setLocalDescription(answer)
-        
-        socket.send(JSON.stringify({
-          type: 'answer',
-          answer: answer,
-          targetPeerId: peerId
-        }))
-      } catch (error) {
-        console.error('处理offer失败:', error)
-      }
+    const sendOffer = async peerId => {
+      const pc = rtcPeerConnections[peerId]
+      await pc.setLocalDescription(await pc.createOffer())
+      signal(peerId, 'offer', { offer: pc.localDescription })
     }
-    
-    // 处理answer
-    const handleAnswer = async (message) => {
-      const { answer, peerId } = message
-      const peerConnection = rtcPeerConnections[peerId]
-      
-      if (peerConnection) {
-        try {
-          await peerConnection.setRemoteDescription(new RTCSessionDescription(answer))
-        } catch (error) {
-          console.error('处理answer失败:', error)
-        }
-      }
+    const handleOffer = async ({ peerId, displayName, offer }) => {
+      const pc = createPeerConnection(peerId, displayName)
+      await pc.setRemoteDescription(offer)
+      await flushCandidates(peerId)
+      await pc.setLocalDescription(await pc.createAnswer())
+      signal(peerId, 'answer', { answer: pc.localDescription })
     }
-    
-    // 处理ICE候选
-    const handleIceCandidate = (message) => {
-      const { candidate, peerId } = message
-      const peerConnection = rtcPeerConnections[peerId]
-      
-      if (peerConnection) {
-        try {
-          peerConnection.addIceCandidate(new RTCIceCandidate(candidate))
-        } catch (error) {
-          console.error('添加ICE候选失败:', error)
-        }
-      }
+    const handleAnswer = async ({ peerId, answer }) => {
+      const pc = rtcPeerConnections[peerId]
+      if (!pc) return
+      await pc.setRemoteDescription(answer)
+      await flushCandidates(peerId)
     }
-    
-    // 移除对等方
+    const flushCandidates = async peerId => {
+      for (const candidate of pendingCandidates.get(peerId) || []) {
+        await rtcPeerConnections[peerId]?.addIceCandidate(candidate)
+      }
+      pendingCandidates.delete(peerId)
+    }
+    const handleIceCandidate = ({ peerId, candidate }) => {
+      if (rtcPeerConnections[peerId]?.remoteDescription) {
+        return rtcPeerConnections[peerId].addIceCandidate(candidate).catch(() => { errorText.value = '无法连接对方媒体设备' })
+      }
+      if (!pendingCandidates.has(peerId)) pendingCandidates.set(peerId, [])
+      pendingCandidates.get(peerId).push(candidate)
+    }
+
     const removePeer = (peerId) => {
+      pendingCandidates.delete(peerId)
       // 关闭并删除连接
       if (rtcPeerConnections[peerId]) {
         rtcPeerConnections[peerId].close()
@@ -409,6 +355,7 @@ export default {
       }
       
       // 从列表中移除
+      delete videoRefs[peerId]
       peers.value = peers.value.filter(peer => peer.id !== peerId)
     }
     
@@ -420,7 +367,7 @@ export default {
           audioTrack.enabled = !audioTrack.enabled
           audioEnabled.value = audioTrack.enabled
           
-          // 通知其他参与者
+          if (socket?.readyState !== WebSocket.OPEN) return
           socket.send(JSON.stringify({
             type: 'media_state_change',
             mediaType: 'audio',
@@ -438,7 +385,7 @@ export default {
           videoTrack.enabled = !videoTrack.enabled
           videoEnabled.value = videoTrack.enabled
           
-          // 通知其他参与者
+          if (socket?.readyState !== WebSocket.OPEN) return
           socket.send(JSON.stringify({
             type: 'media_state_change',
             mediaType: 'video',
@@ -515,7 +462,7 @@ export default {
     
     // 发送聊天消息
     const sendChatMessage = () => {
-      if (chatInput.value.trim() && socket) {
+      if (chatInput.value.trim() && socket?.readyState === WebSocket.OPEN) {
         const message = {
           type: 'chat_message',
           content: chatInput.value.trim(),
@@ -523,14 +470,6 @@ export default {
         }
         
         socket.send(JSON.stringify(message))
-        
-        // 添加到本地消息列表
-        chatMessages.value.push({
-          senderId: localPeerId.value,
-          senderName: '我',
-          content: chatInput.value.trim(),
-          timestamp: new Date()
-        })
         
         // 清空输入
         chatInput.value = ''
@@ -557,7 +496,7 @@ export default {
     const scrollChatToBottom = () => {
       if (chatMessagesContainer.value) {
         setTimeout(() => {
-          chatMessagesContainer.value.scrollTop = chatMessagesContainer.value.scrollHeight
+          if (chatMessagesContainer.value) chatMessagesContainer.value.scrollTop = chatMessagesContainer.value.scrollHeight
         }, 50)
       }
     }
@@ -570,7 +509,7 @@ export default {
     
     // 复制房间链接
     const copyRoomLink = () => {
-      const link = `${window.location.origin}/conference/${roomId.value}`
+      const link = `${window.location.origin}/#/conference/${roomId.value}`
       navigator.clipboard.writeText(link).then(() => {
         ElMessage.success('会议链接已复制到剪贴板')
       }).catch(err => {
@@ -591,12 +530,17 @@ export default {
         }
       ).then(() => {
         leaveRoom()
-        router.push('/dashboard')
+        router.push('/conference/create')
       }).catch(() => {})
     }
     
     // 离开房间
     const leaveRoom = () => {
+      if (stopped) return
+      stopped = true
+      clearTimeout(retryTimer)
+      if (localPeerId.value && !connected.value) release(roomId.value).catch(() => {})
+      connected.value = false
       // 通知服务器
       if (socket && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({
@@ -633,6 +577,7 @@ export default {
     }
     
     return {
+      can, host, connected, endConference, roomName, errorText, chatMessagesContainer,
       roomId,
       localPeerId,
       peers,
@@ -658,7 +603,8 @@ export default {
 .video-conference-container {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  min-height: 560px;
+  height: calc(100vh - 130px);
   background-color: #f5f7fa;
 }
 
@@ -826,5 +772,14 @@ export default {
 .conference-controls .el-button {
   width: 50px;
   height: 50px;
+}
+@media(max-width:760px){
+  .conference-header,.conference-main { flex-direction:column; gap:10px; }
+  .conference-sidebar { width:100%; }
+  .video-grid { grid-template-columns: minmax(0,1fr); }
+  .conference-controls { padding: 10px 0; gap: 8px; }
+  .conference-controls .el-button { width: 42px; height: 42px; margin-left: 0; }
+  .room-info { overflow-wrap:anywhere; flex-wrap:wrap; }
+  .video-conference-container { height:auto; }
 }
 </style>

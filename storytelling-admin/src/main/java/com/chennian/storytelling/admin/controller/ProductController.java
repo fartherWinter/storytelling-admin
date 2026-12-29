@@ -1,5 +1,10 @@
 package com.chennian.storytelling.admin.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.chennian.security.admin.util.SecurityUtils;
+import com.chennian.storytelling.bean.dto.InventoryMovement;
+import com.chennian.storytelling.bean.dto.InventoryMovement.Action;
+
 import com.chennian.storytelling.common.annotation.EventTrack;
 import com.chennian.storytelling.common.enums.BusinessType;
 import com.chennian.storytelling.common.enums.ModelType;
@@ -33,20 +38,24 @@ public class ProductController {
     @Autowired
     private com.chennian.storytelling.service.InventoryService inventoryService;
 
-    @PostMapping("/stock/{productId}")
-    public ServerResponseEntity<Integer> adjustStock(@PathVariable Long productId,
-                                                    @RequestBody StockAdjustment adjustment) {
-        if (adjustment.type() == null || adjustment.quantity() == null || adjustment.quantity() <= 0
-                || !List.of("in", "out").contains(adjustment.type())) {
-            return ServerResponseEntity.showFailMsg("Invalid stock adjustment");
-        }
-        int delta = "out".equals(adjustment.type()) ? -adjustment.quantity() : adjustment.quantity();
-        int updated = inventoryService.updateInventoryQuantity(productId, delta);
-        return updated > 0 ? ServerResponseEntity.success(updated)
-                : ServerResponseEntity.showFailMsg("Product not found or insufficient stock");
+    @SaCheckPermission("erp:product:list")
+    @GetMapping("/categories")
+    public ServerResponseEntity<List<Map<String, Object>>> categories() {
+        return ServerResponseEntity.success(productService.categories());
     }
 
-    public record StockAdjustment(String type, Integer quantity, String reason) {
+    @SaCheckPermission("erp:inventory:adjust")
+    @PostMapping("/stock/{productId}")
+    public ServerResponseEntity<Integer> adjustStock(@PathVariable("productId") Long productId,
+                                                    @RequestBody InventoryMovement body) {
+        if (!"in".equals(body.type()) && !"out".equals(body.type())) {
+            return ServerResponseEntity.showFailMsg("请选择入库或出库");
+        }
+        Action action = "in".equals(body.type()) ? Action.IN : Action.OUT;
+        InventoryMovement line = new InventoryMovement(body.businessNo(), productId, body.warehouseId(), null,
+                body.quantity(), body.reason(), body.type());
+        return ServerResponseEntity.success(inventoryService.post(action, List.of(line),
+                SecurityUtils.getUserId(), SecurityUtils.getUserName()));
     }
 
     public ProductController(ProductService productService) {
@@ -56,6 +65,7 @@ public class ProductController {
     /**
      * 查询产品列表
      */
+    @SaCheckPermission("erp:product:list")
     @PostMapping("/page")
     @Operation(summary = "产品列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "产品列表")
@@ -67,6 +77,7 @@ public class ProductController {
     /**
      * 获取产品详细信息
      */
+    @SaCheckPermission("erp:product:list")
     @PostMapping("/info/{productId}")
     @Operation(summary = "产品详情")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "产品详情")
@@ -78,6 +89,7 @@ public class ProductController {
     /**
      * 新增产品
      */
+    @SaCheckPermission("erp:product:add")
     @PostMapping("/add")
     @Operation(summary = "新增产品")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, operatorType = OperatorType.MANAGE, description = "新增产品")
@@ -88,6 +100,7 @@ public class ProductController {
     /**
      * 修改产品
      */
+    @SaCheckPermission("erp:product:edit")
     @PostMapping("/update")
     @Operation(summary = "修改产品")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, operatorType = OperatorType.MANAGE, description = "修改产品")
@@ -98,6 +111,7 @@ public class ProductController {
     /**
      * 删除产品
      */
+    @SaCheckPermission("erp:product:remove")
     @PostMapping("/remove/{productIds}")
     @Operation(summary = "删除产品")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.DELETE, operatorType = OperatorType.MANAGE, description = "删除产品")
@@ -108,6 +122,7 @@ public class ProductController {
     /**
      * 产品状态修改
      */
+    @SaCheckPermission("erp:product:edit")
     @PostMapping("/changeStatus")
     @Operation(summary = "产品状态修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, operatorType = OperatorType.MANAGE, description = "产品状态修改")
@@ -118,6 +133,7 @@ public class ProductController {
     /**
      * 获取产品库存信息
      */
+    @SaCheckPermission("erp:product:list")
     @PostMapping("/inventory/{productId}")
     @Operation(summary = "产品库存信息")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "产品库存信息")
@@ -129,6 +145,7 @@ public class ProductController {
     /**
      * 获取产品销售记录
      */
+    @SaCheckPermission("erp:product:list")
     @PostMapping("/sales/{productId}")
     @Operation(summary = "产品销售记录")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "产品销售记录")

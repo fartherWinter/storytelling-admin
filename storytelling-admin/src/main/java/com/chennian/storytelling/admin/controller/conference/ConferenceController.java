@@ -10,9 +10,12 @@ import io.swagger.annotations.ApiParam;
 import io.swagger.annotations.ApiResponse;
 import io.swagger.annotations.ApiResponses;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.security.access.prepost.PreAuthorize;
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.chennian.security.admin.util.SecurityUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
+import jakarta.annotation.PreDestroy;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.util.StopWatch;
@@ -70,7 +73,6 @@ public class ConferenceController {
     private final AtomicLong traceIdGenerator = new AtomicLong(0);
     
     // Micrometer 指标
-    @Autowired(required = false)
     private MeterRegistry meterRegistry;
     private Counter requestCounter;
     private Timer responseTimer;
@@ -83,7 +85,6 @@ public class ConferenceController {
     public ConferenceController(ConferenceServiceEnhanced conferenceService) {
         this.conferenceService = conferenceService;
         this.asyncExecutor = createAsyncExecutor();
-        initializeMetrics();
     }
     
     /**
@@ -105,7 +106,9 @@ public class ConferenceController {
     /**
      * 初始化监控指标
      */
-    private void initializeMetrics() {
+    @Autowired(required = false)
+    void initializeMetrics(MeterRegistry registry) {
+        this.meterRegistry = registry;
         if (meterRegistry != null) {
             requestCounter = Counter.builder("conference.requests.total")
                 .description("Total number of conference requests")
@@ -273,39 +276,60 @@ public class ConferenceController {
             }
             
             // 请求限流检查
-            if (!checkRateLimit(identifier)) {
-                return ServerResponseEntity.showFailMsg("请求频率过高，请稍后再试");
+            if (!checkRateLimit(String.valueOf(SecurityUtils.getUserId()))) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "请求频率过高，请稍后再试");
             }
             
             // 性能监控
             Timer.Sample sample = responseTimer != null ? Timer.start(meterRegistry) : null;
             
-            ServerResponseEntity<T> result = monitorPerformance(operation, () -> {
-                try {
-                    return action.get();
-                } catch (IllegalArgumentException e) {
-                    log.warn("{} 参数错误: {}, 错误: {}", operation, identifier, e.getMessage());
-                    return ServerResponseEntity.showFailMsg(e.getMessage());
-                } catch (SecurityException e) {
-                    log.warn("{} 权限不足: {}, 错误: {}", operation, identifier, e.getMessage());
-                    return ServerResponseEntity.showFailMsg("权限不足");
-                } catch (Exception e) {
-                    log.error("{} 失败: {}", operation, identifier, e);
-                    return ServerResponseEntity.showFailMsg(operation + "失败: " + e.getMessage());
-                }
-            });
-            
-            // 记录响应时间
-            if (sample != null && responseTimer != null) {
-                sample.stop(responseTimer);
+            try {
+                return monitorPerformance(operation, action);
+            } catch (NoSuchElementException e) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "房间不存在");
+            } catch (SecurityException e) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "没有操作权限或房间密码错误");
+            } catch (ConcurrentModificationException e) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            } catch (ResponseStatusException e) {
+                throw e;
+            } catch (Exception e) {
+                log.error("会议操作失败: {}", operation, e);
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "会议服务暂不可用");
+            } finally {
+                if (sample != null) sample.stop(responseTimer);
             }
-            
-            return result;
-            
         } finally {
-            // 清理链路追踪上下文
             clearTraceContext(operation);
         }
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ServerResponseEntity<Void>> onFailure(ResponseStatusException ex) {
+        int status = ex.getStatusCode().value();
+        return ResponseEntity.status(status).body(ServerResponseEntity.fail(status, ex.getReason()));
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        asyncExecutor.shutdown();
+    }
+
+    @GetMapping("/monitoring/memory")
+    @SaCheckPermission("conference:monitoring:view")
+    public ServerResponseEntity<Map<String, Long>> memory() {
+        Runtime runtime = Runtime.getRuntime();
+        return ServerResponseEntity.success(Map.of("usedBytes", runtime.totalMemory() - runtime.freeMemory(),
+                "totalBytes", runtime.totalMemory(), "maxBytes", runtime.maxMemory()));
+    }
+
+    @PostMapping("/rooms/{roomId}/ticket")
+    @SaCheckPermission("conference:room:join")
+    public ServerResponseEntity<Map<String, String>> ticket(@PathVariable String roomId) {
+        return handleRequest("签发连接票据", roomId, () -> ServerResponseEntity.success(
+                Map.of("ticket", conferenceService.issueTicket(roomId, SecurityUtils.getUserId().toString()))));
     }
 
     /**
@@ -314,7 +338,7 @@ public class ConferenceController {
     private void validateRoomExists(String roomId) {
         ConferenceDTO.RoomInfo roomInfo = conferenceService.getRoomDetails(roomId);
         if (roomInfo == null) {
-            throw new IllegalArgumentException("房间不存在: " + roomId);
+            throw new NoSuchElementException("房间不存在");
         }
     }
 
@@ -334,7 +358,7 @@ public class ConferenceController {
      * 验证创建房间请求参数
      */
     private void validateCreateRoomRequest(ConferenceDTO.CreateRoomRequest request) {
-        if (request.getIsPrivate() && (request.getPassword() == null || request.getPassword().trim().isEmpty())) {
+        if (Boolean.TRUE.equals(request.getIsPrivate()) && (request.getPassword() == null || request.getPassword().trim().isEmpty())) {
             throw new IllegalArgumentException("私密会议必须设置密码");
         }
         if (request.getMaxParticipants() != null && request.getMaxParticipants() <= 0) {
@@ -377,8 +401,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PostMapping("/rooms")
-    @PreAuthorize("hasPermission('conference:room:create')")
-    @CacheEvict(value = "recentRooms", allEntries = true)
+    @SaCheckPermission("conference:room:create")
     public ServerResponseEntity<ConferenceDTO.RoomInfo> createRoom(@Valid @RequestBody ConferenceDTO.CreateRoomRequest request) {
         return handleRequest("创建会议房间", request.getName(), () -> {
             log.info("创建会议房间请求: {}", request.getName());
@@ -394,7 +417,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(roomInfo);
             } else {
                 log.warn("创建会议房间失败: {}", request.getName());
-                return ServerResponseEntity.showFailMsg("会议房间创建失败");
+                throw new ConcurrentModificationException("会议房间创建失败");
             }
         });
     }
@@ -412,12 +435,20 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PostMapping("/rooms/{roomId}/join")
-    @CacheEvict(value = {"roomDetails", "conferenceStats"}, key = "#roomId", condition = "#result.body.success")
+    @SaCheckPermission("conference:room:join")
     public ServerResponseEntity<ConferenceDTO.ParticipantInfo> joinRoom (
             @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId,
             @Valid @RequestBody ConferenceDTO.JoinRoomRequest request) {
         return handleRequest("加入会议房间", roomId, () -> {
-            // 使用增强服务加入房间
+            if (request.getRoomId() != null && !roomId.equals(request.getRoomId())) {
+                throw new IllegalArgumentException("房间编号不一致");
+            }
+            request.setRoomId(roomId);
+            request.setUserId(SecurityUtils.getUserId().toString());
+            request.setUsername(SecurityUtils.getUserName());
+            if (request.getDisplayName() == null || request.getDisplayName().isBlank()) {
+                request.setDisplayName(request.getUsername());
+            }
             ConferenceDTO.ParticipantInfo participant = conferenceService.joinRoom(roomId, request);
             
             if (participant != null) {
@@ -425,7 +456,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(participant);
             } else {
                 log.warn("用户加入会议房间失败: {}, 用户: {}", roomId, request.getUserId());
-                return ServerResponseEntity.showFailMsg("加入会议房间失败");
+                throw new ConcurrentModificationException("加入会议房间失败");
             }
         });
     }
@@ -443,10 +474,10 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PostMapping("/rooms/{roomId}/leave")
-    @CacheEvict(value = {"roomDetails", "conferenceStats"}, key = "#roomId", condition = "#result.body.success")
+    @SaCheckPermission("conference:room:join")
     public ServerResponseEntity<Map<String, Object>> leaveRoom(
-            @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId,
-            @ApiParam(value = "用户ID", required = true, example = "user456") @RequestParam @NotBlank String userId) {
+            @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId) {
+        String userId = SecurityUtils.getUserId().toString();
         return handleRequest("离开会议房间", roomId, () -> {
             // 使用增强服务离开房间
             boolean success = conferenceService.leaveRoom(roomId, userId);
@@ -459,7 +490,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(response);
             } else {
                 log.warn("用户离开会议房间失败: {}, 用户: {}", roomId, userId);
-                return ServerResponseEntity.showFailMsg("离开会议房间失败");
+                throw new ConcurrentModificationException("离开会议房间失败");
             }
         });
     }
@@ -475,7 +506,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/rooms/{roomId}")
-    @Cacheable(value = "roomDetails", key = "#roomId", unless = "#result == null || !#result.success")
+    @SaCheckPermission("conference:room:view")
     public ServerResponseEntity<ConferenceDTO.RoomInfo> getRoomDetails(
             @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId) {
         return handleRequest("获取房间详细信息", roomId, () -> {
@@ -487,7 +518,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(roomInfo);
             } else {
                 log.warn("获取房间详细信息失败，房间不存在: {}", roomId);
-                return ServerResponseEntity.showFailMsg("房间不存在");
+                throw new NoSuchElementException("房间不存在");
             }
         });
     }
@@ -505,8 +536,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PutMapping("/rooms/{roomId}")
-    @PreAuthorize("hasPermission('conference:room:update')")
-    @CacheEvict(value = {"roomDetails", "recentRooms"}, key = "#roomId")
+    @SaCheckPermission("conference:room:update")
     public ServerResponseEntity<Map<String, Object>> updateRoom(
             @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId,
             @Valid @RequestBody ConferenceDTO.RoomOperationRequest request) {
@@ -527,7 +557,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(response);
             } else {
                 log.warn("更新会议房间信息失败: {}", roomId);
-                return ServerResponseEntity.showFailMsg("房间信息更新失败");
+                throw new ConcurrentModificationException("房间信息更新失败");
             }
         });
     }
@@ -545,11 +575,10 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @DeleteMapping("/rooms/{roomId}")
-    @PreAuthorize("hasPermission('conference:room:delete')")
-    @CacheEvict(value = {"roomDetails", "recentRooms", "conferenceStats"}, allEntries = true, condition = "#result.body.success")
+    @SaCheckPermission("conference:room:delete")
     public ServerResponseEntity<Map<String, Object>> closeRoom(
-            @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId,
-            @ApiParam(value = "操作用户ID", required = true, example = "admin001") @RequestParam @NotBlank String operatorId) {
+            @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId) {
+        String operatorId = SecurityUtils.getUserId().toString();
         return handleRequest("关闭会议房间", roomId, () -> {
             log.info("关闭会议房间: {}, 操作者: {}", roomId, operatorId);
             
@@ -567,7 +596,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(response);
             } else {
                 log.warn("关闭会议房间失败: {}", roomId);
-                return ServerResponseEntity.showFailMsg("会议房间关闭失败");
+                throw new ConcurrentModificationException("会议房间关闭失败");
             }
         });
     }
@@ -584,7 +613,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/rooms/{roomId}/participants")
-    @Cacheable(value = "roomParticipants", key = "#roomId", unless = "#result == null || !#result.success")
+    @SaCheckPermission("conference:room:view")
     public ServerResponseEntity<Map<String, Object>> getRoomParticipants(
             @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId) {
         return handleRequest("获取房间参与者列表", roomId, () -> {
@@ -617,12 +646,11 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @DeleteMapping("/rooms/{roomId}/participants/{userId}")
-    @PreAuthorize("hasPermission('conference:room:manage')")
-    @CacheEvict(value = {"roomParticipants", "roomDetails", "conferenceStats"}, key = "#roomId", condition = "#result.body.success")
+    @SaCheckPermission("conference:room:manage")
     public ServerResponseEntity<Map<String, Object>> kickParticipant(
             @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId,
-            @ApiParam(value = "用户ID", required = true, example = "user456") @PathVariable @NotBlank String userId,
-            @ApiParam(value = "操作者ID", required = true, example = "admin001") @RequestParam @NotBlank String operatorId) {
+            @ApiParam(value = "用户ID", required = true, example = "user456") @PathVariable @NotBlank String userId) {
+        String operatorId = SecurityUtils.getUserId().toString();
         return handleRequest("踢出参与者", roomId, () -> {
             log.info("踢出参与者: 房间={}, 用户={}, 操作者={}", roomId, userId, operatorId);
             
@@ -640,7 +668,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(response);
             } else {
                 log.warn("踢出参与者失败: 房间={}, 用户={}", roomId, userId);
-                return ServerResponseEntity.showFailMsg("踢出参与者失败");
+                throw new ConcurrentModificationException("踢出参与者失败");
             }
         });
     }
@@ -656,8 +684,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/stats")
-    @PreAuthorize("hasPermission('conference:stats:view')")
-    @Cacheable(value = "conferenceStats", unless = "#result == null || !#result.success")
+    @SaCheckPermission("conference:stats:view")
     public ServerResponseEntity<ConferenceDTO.ConferenceStats> getConferenceStats() {
         return handleRequest("获取会议统计信息", "stats", () -> {
             log.info("获取会议统计信息");
@@ -683,7 +710,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/rooms/{roomId}/exists")
-    @Cacheable(value = "roomExists", key = "#roomId", unless = "#result == null || !#result.success")
+    @SaCheckPermission("conference:room:view")
     public ServerResponseEntity<Map<String, Object>> checkRoomExists(
             @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId) {
         return handleRequest("检查房间是否存在", roomId, () -> {
@@ -721,6 +748,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PostMapping("/rooms/{roomId}/verify")
+    @SaCheckPermission("conference:room:join")
     public ServerResponseEntity<Map<String, Object>> verifyPassword(
             @ApiParam(value = "房间ID", required = true, example = "room123") @PathVariable @NotBlank String roomId,
             @Valid @RequestBody ConferenceDTO.VerifyPasswordRequest request) {
@@ -741,7 +769,7 @@ public class ConferenceController {
                 return ServerResponseEntity.success(response);
             } else {
                 log.warn("房间密码验证失败: {}", roomId);
-                return ServerResponseEntity.showFailMsg("密码错误");
+                throw new SecurityException("密码错误");
             }
         });
     }
@@ -758,8 +786,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/rooms/recent")
-    @PreAuthorize("hasPermission('conference:room:view')")
-    @Cacheable(value = "recentRooms", key = "#pageNum + '_' + #pageSize + '_' + (#status ?: 'all')", unless = "#result == null || !#result.success")
+    @SaCheckPermission("conference:room:view")
     public ServerResponseEntity<List<ConferenceDTO.RoomInfo>> getRecentRooms(
             @ApiParam("页码") @RequestParam(defaultValue = "1") Integer pageNum,
             @ApiParam("每页数量") @RequestParam(defaultValue = "10") Integer pageSize,
@@ -794,7 +821,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/monitoring/performance")
-    @PreAuthorize("hasPermission('conference:monitoring:view')")
+    @SaCheckPermission("conference:monitoring:view")
     public ServerResponseEntity<Map<String, Object>> getPerformanceMetrics() {
         return handleRequest("获取性能监控数据", "performance", () -> {
             log.info("获取性能监控数据");
@@ -846,7 +873,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PostMapping("/monitoring/reset")
-    @PreAuthorize("hasPermission('conference:monitoring:manage')")
+    @SaCheckPermission("conference:monitoring:manage")
     public ServerResponseEntity<Map<String, Object>> resetPerformanceMetrics() {
         return handleRequest("重置性能监控数据", "reset", () -> {
             log.info("重置性能监控数据");
@@ -921,7 +948,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/async/tasks")
-    @PreAuthorize("hasPermission('conference:monitoring:view')")
+    @SaCheckPermission("conference:monitoring:view")
     public ServerResponseEntity<Map<String, Object>> getAsyncTasks() {
         Map<String, Object> taskInfo = new HashMap<>();
         
@@ -962,7 +989,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PostMapping("/async/cleanup")
-    @PreAuthorize("hasPermission('conference:room:manage')")
+    @SaCheckPermission("conference:room:manage")
     public ServerResponseEntity<Map<String, Object>> startAsyncCleanup() {
         String taskId = "cleanup-" + System.currentTimeMillis();
         
@@ -1003,7 +1030,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/tracing")
-    @PreAuthorize("hasPermission('conference:monitoring:view')")
+    @SaCheckPermission("conference:monitoring:view")
     public ServerResponseEntity<Map<String, Object>> getTracingInfo() {
         Map<String, Object> tracingInfo = new HashMap<>();
         
@@ -1026,16 +1053,16 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @PostMapping("/stress-test")
-    @PreAuthorize("hasPermission('conference:testing:execute')")
+    @SaCheckPermission("conference:testing:execute")
     public ServerResponseEntity<Map<String, Object>> executeStressTest(
             @ApiParam("并发数") @RequestParam(defaultValue = "10") Integer concurrency,
             @ApiParam("持续时间(秒)") @RequestParam(defaultValue = "30") Integer duration) {
         
         if (concurrency <= 0 || concurrency > 100) {
-            return ServerResponseEntity.showFailMsg("并发数必须在1-100之间");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "并发数必须在1-100之间");
         }
         if (duration <= 0 || duration > 300) {
-            return ServerResponseEntity.showFailMsg("持续时间必须在1-300秒之间");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "持续时间必须在1-300秒之间");
         }
         
         String testId = "stress-test-" + System.currentTimeMillis();
@@ -1102,7 +1129,7 @@ public class ConferenceController {
         @ApiResponse(code = 500, message = "服务器内部错误")
     })
     @GetMapping("/test-coverage")
-    @PreAuthorize("hasPermission('conference:testing:view')")
+    @SaCheckPermission("conference:testing:view")
     public ServerResponseEntity<Map<String, Object>> getTestCoverage() {
         Map<String, Object> coverage = new HashMap<>();
         

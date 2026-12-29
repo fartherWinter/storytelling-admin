@@ -1,0 +1,40 @@
+CREATE TABLE IF NOT EXISTS report_template (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  template_name VARCHAR(200),
+  description TEXT,
+  template_type VARCHAR(200),
+  template_content TEXT,
+  data_source_type VARCHAR(200),
+  data_source TEXT,
+  status CHAR(1) NOT NULL DEFAULT '0',
+  create_by VARCHAR(200),
+  create_time DATETIME,
+  update_by VARCHAR(200),
+  column_config TEXT,
+  update_time DATETIME,
+  remark TEXT,
+  del_flag CHAR(1) NOT NULL DEFAULT '0',
+  INDEX ix_report_template_lookup (template_type,status,del_flag)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS report_record (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  report_name VARCHAR(200),
+  generate_time DATETIME,
+  generate_by VARCHAR(200),
+  template_id BIGINT,
+  report_format VARCHAR(200),
+  report_params TEXT,
+  create_time DATETIME,
+  update_time DATETIME,
+  template_name VARCHAR(200),
+  del_flag CHAR(1) NOT NULL DEFAULT '0',
+  download_count INT NOT NULL DEFAULT 0,
+  expire_time DATETIME,
+  file_path VARCHAR(1024),
+  file_size BIGINT,
+  error_msg TEXT,
+  status CHAR(1) NOT NULL DEFAULT '0',
+  remark TEXT,
+  INDEX ix_report_record_lookup (template_id,generate_by,status,del_flag)
+) ENGINE=InnoDB;

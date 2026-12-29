@@ -10,7 +10,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
  * 工作流设计器配置类
@@ -47,9 +47,7 @@ public class WorkflowDesignerConfig implements WebMvcConfigurer {
         ObjectMapper objectMapper = new ObjectMapper();
         // 配置日期序列化格式
         objectMapper.configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
-        // 注册自定义模块
-        SimpleModule module = new SimpleModule();
-        objectMapper.registerModule(module);
+        objectMapper.registerModule(new JavaTimeModule());
         return objectMapper;
     }
     

@@ -48,6 +48,9 @@ public class WorkflowServiceImpl implements WorkflowService {
     @Autowired
     private IdentityService identityService;
 
+    @Autowired
+    private ProcessEngine engine;
+
     @Override
     public Deployment deployProcess(String name, MultipartFile file) {
         try (InputStream inputStream = file.getInputStream()) {
@@ -266,16 +269,18 @@ public class WorkflowServiceImpl implements WorkflowService {
 
     @Override
     public InputStream getProcessDiagram(String processInstanceId) {
-        ProcessInstance processInstance = getProcessInstance(processInstanceId);
-        String processDefinitionId = processInstance.getProcessDefinitionId();
-        ProcessDefinition processDefinition = repositoryService.getProcessDefinition(processDefinitionId);
-        if (processDefinition.getDiagramResourceName() == null) {
+        var instance = historyService.createHistoricProcessInstanceQuery().processInstanceId(processInstanceId).singleResult();
+        if (instance == null) throw new FlowableObjectNotFoundException("Process instance not found: " + processInstanceId);
+        var model = repositoryService.getBpmnModel(instance.getProcessDefinitionId());
+        if (model.getLocationMap().isEmpty()) {
             throw new FlowableObjectNotFoundException("Process diagram not found: " + processInstanceId);
         }
-        return repositoryService.getResourceAsStream(
-                processDefinition.getDeploymentId(),
-                processDefinition.getDiagramResourceName()
-        );
+        List<String> highlighted = instance.getEndTime() == null
+                ? runtimeService.getActiveActivityIds(processInstanceId)
+                : instance.getEndActivityId() == null ? List.of() : List.of(instance.getEndActivityId());
+        var config = engine.getProcessEngineConfiguration();
+        return config.getProcessDiagramGenerator().generateDiagram(model, "png", highlighted, List.of(),
+                config.getActivityFontName(), config.getLabelFontName(), config.getAnnotationFontName(), null, 1.0, true);
     }
 
     @Override

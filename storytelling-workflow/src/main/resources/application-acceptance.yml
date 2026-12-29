@@ -1,0 +1,33 @@
+server:
+  port: 18083
+  address: 127.0.0.1
+spring:
+  cloud:
+    discovery:
+      enabled: false
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+        import-check:
+          enabled: false
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  datasource:
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 8
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+workflow:
+  admin-base-url: ${ADMIN_BASE_URL:http://127.0.0.1:18085}
+flowable:
+  database-schema-update: true
+  async-executor-activate: false

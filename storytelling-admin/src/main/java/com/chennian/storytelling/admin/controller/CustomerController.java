@@ -1,5 +1,8 @@
 package com.chennian.storytelling.admin.controller;
 
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.chennian.security.admin.util.SecurityUtils;
+
 import com.chennian.storytelling.common.annotation.EventTrack;
 import com.chennian.storytelling.common.enums.BusinessType;
 import com.chennian.storytelling.common.enums.ModelType;
@@ -17,7 +20,6 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * @author chennian
@@ -36,6 +38,7 @@ public class CustomerController {
     /**
      * 查询客户列表
      */
+    @SaCheckPermission("erp:customer:list")
     @PostMapping("/page")
     @Operation(summary = "客户列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "客户列表")
@@ -47,6 +50,7 @@ public class CustomerController {
     /**
      * 获取客户详细信息
      */
+    @SaCheckPermission("erp:customer:list")
     @PostMapping("/info/{customerId}")
     @Operation(summary = "客户详情")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "客户详情")
@@ -58,6 +62,7 @@ public class CustomerController {
     /**
      * 新增客户
      */
+    @SaCheckPermission("erp:customer:add")
     @PostMapping("/add")
     @Operation(summary = "新增客户")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, operatorType = OperatorType.MANAGE, description = "新增客户")
@@ -68,6 +73,7 @@ public class CustomerController {
     /**
      * 修改客户
      */
+    @SaCheckPermission("erp:customer:edit")
     @PostMapping("/update")
     @Operation(summary = "修改客户")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, operatorType = OperatorType.MANAGE, description = "修改客户")
@@ -78,6 +84,7 @@ public class CustomerController {
     /**
      * 删除客户
      */
+    @SaCheckPermission("erp:customer:remove")
     @PostMapping("/remove/{customerIds}")
     @Operation(summary = "删除客户")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.DELETE, operatorType = OperatorType.MANAGE, description = "删除客户")
@@ -88,6 +95,7 @@ public class CustomerController {
     /**
      * 客户状态修改
      */
+    @SaCheckPermission("erp:customer:edit")
     @PostMapping("/changeStatus")
     @Operation(summary = "客户状态修改")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, operatorType = OperatorType.MANAGE, description = "客户状态修改")
@@ -98,6 +106,7 @@ public class CustomerController {
     /**
      * 客户统计分析
      */
+    @SaCheckPermission("erp:customer:list")
     @PostMapping("/statistics")
     @Operation(summary = "客户统计")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "客户统计")
@@ -109,6 +118,7 @@ public class CustomerController {
     /**
      * 客户跟进记录
      */
+    @SaCheckPermission("erp:customer:list")
     @PostMapping("/followup/{customerId}")
     @Operation(summary = "客户跟进记录")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, operatorType = OperatorType.MANAGE, description = "客户跟进记录")
@@ -120,11 +130,12 @@ public class CustomerController {
     /**
      * 添加客户跟进记录
      */
+    @SaCheckPermission("erp:customer:edit")
     @PostMapping("/followup/add")
     @Operation(summary = "添加跟进记录")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.INSERT, operatorType = OperatorType.MANAGE, description = "添加跟进记录")
-    public ServerResponseEntity<Integer> addFollowup(@RequestBody Map<String, Object> followup) {
-        // 此处需要实现客户跟进服务
-         return ServerResponseEntity.success(customerService.addFollowupRecord(followup));
+    public ServerResponseEntity<Integer> addFollowup(@RequestBody CustomerFollowupVO followup) {
+        followup.setFollowupPerson(SecurityUtils.getUserName());
+        return ServerResponseEntity.success(customerService.addFollowupRecord(followup));
     }
 }

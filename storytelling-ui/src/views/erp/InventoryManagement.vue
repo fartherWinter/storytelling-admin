@@ -1,937 +1,283 @@
 <template>
-  <div class="inventory-management">
-    <!-- 页面标题 -->
-    <div class="page-header">
+  <section class="stock">
+    <header>
       <h2>库存管理</h2>
-      <div class="header-actions">
-        <el-button type="warning" @click="handleStockAlert">
-          <el-icon><Warning /></el-icon>
-          库存预警
-        </el-button>
-        <el-button type="info" @click="handleStockCheck">
-          <el-icon><Document /></el-icon>
-          库存盘点
-        </el-button>
-        <el-button type="success" @click="handleStockTransfer">
-          <el-icon><Switch /></el-icon>
-          库存调拨
-        </el-button>
-        <el-button type="primary" @click="handleStockAdjust">
-          <el-icon><Edit /></el-icon>
-          库存调整
-        </el-button>
+      <div class="actions">
+        <el-button @click="showWarnings">库存预警 · {{ totals.warningCount ?? '—' }}</el-button>
+        <el-button v-if="can('erp:inventory:stocktake')" :disabled="!warehouses.length" @click="open('stocktake')">盘点</el-button>
+        <el-button v-if="can('erp:inventory:adjust')" :disabled="!warehouses.length" @click="open('adjust')">调整</el-button>
+        <el-button v-if="can('erp:inventory:adjust')" :disabled="!warehouses.length" @click="open('out')">出库</el-button>
+        <el-button v-if="can('erp:inventory:adjust')" :disabled="!warehouses.length" type="primary" @click="open('in')"><el-icon><Plus /></el-icon>入库</el-button>
       </div>
+    </header>
+    <div class="metrics">
+      <span>商品种类 <strong>{{ totals.productCount ?? '—' }}</strong></span>
+      <span>库存总量 <strong>{{ totals.totalQuantity ?? '—' }}</strong></span>
+      <span>达到下限 <strong>{{ totals.statusDistribution?.['1'] ?? '—' }}</strong></span>
+      <span>达到上限 <strong>{{ totals.statusDistribution?.['2'] ?? '—' }}</strong></span>
+    </div>
+    <el-form inline class="filters" @submit.prevent="search">
+      <el-form-item label="商品编码"><el-input v-model.trim="filters.productCode" placeholder="请输入商品编码" clearable /></el-form-item>
+      <el-form-item label="商品名称"><el-input v-model.trim="filters.productName" placeholder="请输入商品名称" clearable /></el-form-item>
+      <el-form-item label="仓库">
+        <el-select v-model="filters.warehouseId" placeholder="全部仓库" clearable>
+          <el-option v-for="w in warehouses" :key="w.id" :value="w.id" :label="w.warehouseName" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="状态">
+        <el-select v-model="filters.status" placeholder="全部状态" clearable>
+          <el-option v-for="(name, key) in states" :key="key" :label="name" :value="key" />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" native-type="submit">搜索</el-button>
+        <el-button @click="filters = {}; search()">重置</el-button>
+      </el-form-item>
+    </el-form>
+    <el-table border stripe v-loading="loading" :data="rows" row-key="inventoryId" :empty-text="listError || '暂无库存记录'" data-testid="stock-table">
+      <el-table-column prop="productCode" label="商品编码" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="productName" label="商品名称" min-width="180" show-overflow-tooltip />
+      <el-table-column prop="warehouseName" label="仓库" width="100" />
+      <el-table-column prop="quantity" label="账面库存" width="106" align="right">
+        <template #default="{row}"><strong data-testid="balance">{{ row.quantity }}</strong></template>
+      </el-table-column>
+      <el-table-column prop="availableQuantity" label="可用" width="98" align="right" />
+      <el-table-column prop="lockedQuantity" label="锁定" width="90" align="right" />
+      <el-table-column prop="unit" label="单位" width="80" />
+      <el-table-column label="预警区间" width="145">
+        <template #default="{row}">{{ row.minStock }} – {{ row.maxStock }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="100">
+        <template #default="{row}"><el-tag :type="row.status === '0' ? 'success' : 'warning'">{{ states[row.status] }}</el-tag></template>
+      </el-table-column>
+      <el-table-column label="操作" :fixed="compact ? false : 'right'" :width="compact ? 235 : 228">
+        <template #default="{row}">
+          <el-button type="primary" link @click="showHistory(row)">流水</el-button>
+          <el-button v-if="can('erp:inventory:adjust')" type="primary" link @click="open('adjust', row)">调整</el-button>
+          <el-button v-if="can('erp:inventory:transfer')" type="primary" link @click="open('transfer', row)">调拨</el-button>
+          <el-button v-if="can('erp:inventory:stocktake')" type="primary" link @click="open('stocktake', row)">盘点</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div class="pagination">
+      <el-pagination v-model:current-page="current" v-model:page-size="size" :total="total" :page-sizes="[10, 20, 50]"
+                     :layout="compact ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next'"
+                     :pager-count="compact ? 5 : 7" @current-change="load" @size-change="search" />
     </div>
 
-    <!-- 统计卡片 -->
-    <div class="stats-cards">
-      <el-row :gutter="20">
-        <el-col :span="6">
-          <el-card class="stats-card">
-            <div class="stats-content">
-              <div class="stats-icon total">
-                <el-icon><Box /></el-icon>
-              </div>
-              <div class="stats-info">
-                <div class="stats-value">{{ stats.totalProducts }}</div>
-                <div class="stats-label">总产品数</div>
-              </div>
-            </div>
-          </el-card>
-        </el-col>
-        <el-col :span="6">
-          <el-card class="stats-card">
-            <div class="stats-content">
-              <div class="stats-icon normal">
-                <el-icon><CircleCheck /></el-icon>
-              </div>
-              <div class="stats-info">
-                <div class="stats-value">{{ stats.normalStock }}</div>
-                <div class="stats-label">正常库存</div>
-              </div>
-            </div>
-          </el-card>
-        </el-col>
-        <el-col :span="6">
-          <el-card class="stats-card">
-            <div class="stats-content">
-              <div class="stats-icon warning">
-                <el-icon><Warning /></el-icon>
-              </div>
-              <div class="stats-info">
-                <div class="stats-value">{{ stats.lowStock }}</div>
-                <div class="stats-label">库存不足</div>
-              </div>
-            </div>
-          </el-card>
-        </el-col>
-        <el-col :span="6">
-          <el-card class="stats-card">
-            <div class="stats-content">
-              <div class="stats-icon danger">
-                <el-icon><CircleClose /></el-icon>
-              </div>
-              <div class="stats-info">
-                <div class="stats-value">{{ stats.outOfStock }}</div>
-                <div class="stats-label">缺货</div>
-              </div>
-            </div>
-          </el-card>
-        </el-col>
-      </el-row>
-    </div>
-
-    <!-- 搜索区域 -->
-    <div class="search-area">
-      <el-form :model="searchForm" inline>
-        <el-form-item label="产品名称">
-          <el-input v-model="searchForm.productName" placeholder="请输入产品名称" clearable />
+    <el-dialog v-model="visible" :title="titles[mode]" width="min(660px, calc(100% - 24px))" destroy-on-close
+               :show-close="!saving" :close-on-click-modal="false" :close-on-press-escape="!saving">
+      <el-form label-position="top" @submit.prevent="submit">
+        <el-form-item label="业务编号" required>
+          <el-input v-model.trim="businessNo" maxlength="80" placeholder="同一笔业务重试请使用相同编号" data-testid="business-no" />
         </el-form-item>
-        <el-form-item label="产品编码">
-          <el-input v-model="searchForm.productCode" placeholder="请输入产品编码" clearable />
-        </el-form-item>
-        <el-form-item label="仓库">
-          <el-select v-model="searchForm.warehouseId" placeholder="请选择仓库" clearable>
-            <el-option 
-              v-for="warehouse in warehouseList" 
-              :key="warehouse.id" 
-              :label="warehouse.name" 
-              :value="warehouse.id" 
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="库存状态">
-          <el-select v-model="searchForm.stockStatus" placeholder="请选择库存状态" clearable>
-            <el-option label="正常" value="normal" />
-            <el-option label="不足" value="low" />
-            <el-option label="缺货" value="out" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="handleSearch">
-            <el-icon><Search /></el-icon>
-            搜索
-          </el-button>
-          <el-button @click="handleReset">
-            <el-icon><Refresh /></el-icon>
-            重置
-          </el-button>
-        </el-form-item>
-      </el-form>
-    </div>
-
-    <!-- 数据表格 -->
-    <div class="table-area">
-      <el-table 
-        :data="tableData" 
-        v-loading="loading"
-        border
-        stripe
-        @selection-change="handleSelectionChange"
-      >
-        <el-table-column type="selection" width="55" />
-        <el-table-column prop="productCode" label="产品编码" width="120" />
-        <el-table-column prop="productName" label="产品名称" min-width="150" />
-        <el-table-column prop="warehouseName" label="仓库" width="120" />
-        <el-table-column prop="currentStock" label="当前库存" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getStockTagType(row.currentStock, row.minStock, row.maxStock)">
-              {{ row.currentStock }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="minStock" label="最小库存" width="100" />
-        <el-table-column prop="maxStock" label="最大库存" width="100" />
-        <el-table-column prop="availableStock" label="可用库存" width="100" />
-        <el-table-column prop="reservedStock" label="预留库存" width="100" />
-        <el-table-column prop="unit" label="单位" width="80" />
-        <el-table-column prop="lastUpdateTime" label="最后更新" width="150" />
-        <el-table-column label="库存状态" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getStatusTagType(row.currentStock, row.minStock)">
-              {{ getStatusText(row.currentStock, row.minStock) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
-          <template #default="{ row }">
-            <el-button type="primary" size="small" @click="handleView(row)">
-              详情
-            </el-button>
-            <el-button type="warning" size="small" @click="handleAdjust(row)">
-              调整
-            </el-button>
-            <el-button type="info" size="small" @click="handleHistory(row)">
-              记录
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <!-- 分页 -->
-      <div class="pagination-area">
-        <el-pagination
-          v-model:current-page="pagination.page"
-          v-model:page-size="pagination.size"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="pagination.total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
-    </div>
-
-    <!-- 库存调整对话框 -->
-    <el-dialog
-      v-model="adjustDialogVisible"
-      title="库存调整"
-      width="600px"
-    >
-      <el-form
-        ref="adjustFormRef"
-        :model="adjustForm"
-        :rules="adjustRules"
-        label-width="100px"
-      >
-        <el-form-item label="产品名称">
-          <el-input :value="adjustForm.productName" disabled />
-        </el-form-item>
-        <el-form-item label="当前库存">
-          <el-input :value="adjustForm.currentStock" disabled />
-        </el-form-item>
-        <el-form-item label="调整类型" prop="type">
-          <el-radio-group v-model="adjustForm.type">
-            <el-radio label="in">入库</el-radio>
-            <el-radio label="out">出库</el-radio>
-            <el-radio label="set">设置</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="调整数量" prop="quantity" v-if="adjustForm.type !== 'set'">
-          <el-input-number v-model="adjustForm.quantity" :min="1" placeholder="请输入调整数量" />
-        </el-form-item>
-        <el-form-item label="设置数量" prop="quantity" v-if="adjustForm.type === 'set'">
-          <el-input-number v-model="adjustForm.quantity" :min="0" placeholder="请输入设置数量" />
-        </el-form-item>
-        <el-form-item label="调整原因" prop="reason">
-          <el-select v-model="adjustForm.reason" placeholder="请选择调整原因">
-            <el-option label="采购入库" value="purchase" />
-            <el-option label="销售出库" value="sale" />
-            <el-option label="盘点调整" value="check" />
-            <el-option label="损耗" value="loss" />
-            <el-option label="其他" value="other" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="adjustForm.remark" type="textarea" placeholder="请输入备注" />
+        <div v-for="(line, index) in lines" :key="line.key" class="line">
+          <el-form-item label="商品" required :class="{wide: mode !== 'stocktake'}">
+            <el-select v-model="line.productId" placeholder="选择商品或输入完整编码" filterable remote :remote-method="loadProducts" :loading="finding"
+                       :disabled="line.fixed" @focus="loadProducts('')" data-testid="stock-product">
+              <el-option v-for="p in options" :key="p.productId" :value="p.productId" :label="`${p.productCode} · ${p.productName}`" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="mode === 'transfer' ? '调出仓库' : '仓库'" required>
+            <el-select v-model="line.warehouseId" placeholder="选择仓库" :disabled="line.fixed" data-testid="stock-warehouse">
+              <el-option v-for="w in warehouses" :key="w.id" :label="w.warehouseName" :value="w.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="mode === 'transfer'" label="调入仓库" required>
+            <el-select v-model="line.targetWarehouseId" placeholder="选择目标仓库" data-testid="target-warehouse">
+              <el-option v-for="w in warehouses" :key="w.id" :label="w.warehouseName" :value="w.id" :disabled="w.id === line.warehouseId" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="absolute ? '实际库存（调整后总量）' : `${titles[mode]}数量`" required>
+            <el-input-number v-model="line.quantity" :min="absolute ? 0 : 1" :max="2147483647" :precision="0" data-testid="stock-quantity" />
+          </el-form-item>
+          <el-form-item v-if="line.before !== undefined" label="原账面数量">{{ line.before }}</el-form-item>
+          <el-button v-if="lines.length > 1" type="danger" link @click="lines.splice(index, 1)">移除此行</el-button>
+        </div>
+        <el-button v-if="mode === 'stocktake'" :disabled="lines.length >= 50" @click="lines.push(newLine())">添加盘点行</el-button>
+        <el-form-item label="原因" class="reason">
+          <el-input v-model.trim="reason" :maxlength="200" placeholder="填写本次库存变动原因" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <span class="dialog-footer">
-          <el-button @click="adjustDialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="handleAdjustSubmit" :loading="adjustLoading">
-            确定
-          </el-button>
-        </span>
+        <el-button @click="visible = false" :disabled="saving">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submit">确认{{ titles[mode] }}</el-button>
       </template>
     </el-dialog>
 
-    <!-- 库存详情对话框 -->
-    <el-dialog
-      v-model="detailDialogVisible"
-      title="库存详情"
-      width="800px"
-    >
-      <el-descriptions :column="2" border>
-        <el-descriptions-item label="产品编码">{{ detailData.productCode }}</el-descriptions-item>
-        <el-descriptions-item label="产品名称">{{ detailData.productName }}</el-descriptions-item>
-        <el-descriptions-item label="仓库">{{ detailData.warehouseName }}</el-descriptions-item>
-        <el-descriptions-item label="库位">{{ detailData.location }}</el-descriptions-item>
-        <el-descriptions-item label="当前库存">
-          <el-tag :type="getStockTagType(detailData.currentStock, detailData.minStock, detailData.maxStock)">
-            {{ detailData.currentStock }}
-          </el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="可用库存">{{ detailData.availableStock }}</el-descriptions-item>
-        <el-descriptions-item label="预留库存">{{ detailData.reservedStock }}</el-descriptions-item>
-        <el-descriptions-item label="在途库存">{{ detailData.inTransitStock }}</el-descriptions-item>
-        <el-descriptions-item label="最小库存">{{ detailData.minStock }}</el-descriptions-item>
-        <el-descriptions-item label="最大库存">{{ detailData.maxStock }}</el-descriptions-item>
-        <el-descriptions-item label="安全库存">{{ detailData.safetyStock }}</el-descriptions-item>
-        <el-descriptions-item label="单位">{{ detailData.unit }}</el-descriptions-item>
-        <el-descriptions-item label="最后更新时间">{{ detailData.lastUpdateTime }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间">{{ detailData.createTime }}</el-descriptions-item>
-      </el-descriptions>
-    </el-dialog>
-
-    <!-- 库存记录对话框 -->
-    <el-dialog
-      v-model="historyDialogVisible"
-      title="库存变动记录"
-      width="1000px"
-    >
-      <el-table :data="historyData" border stripe>
-        <el-table-column prop="operationType" label="操作类型" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getOperationTagType(row.operationType)">
-              {{ getOperationText(row.operationType) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="beforeStock" label="变动前" width="100" />
-        <el-table-column prop="changeQuantity" label="变动数量" width="100">
-          <template #default="{ row }">
-            <span :class="row.changeQuantity > 0 ? 'positive' : 'negative'">
-              {{ row.changeQuantity > 0 ? '+' : '' }}{{ row.changeQuantity }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="afterStock" label="变动后" width="100" />
-        <el-table-column prop="reason" label="变动原因" width="120" />
-        <el-table-column prop="operator" label="操作人" width="100" />
-        <el-table-column prop="operationTime" label="操作时间" width="150" />
-        <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
+    <el-dialog v-model="historyVisible" title="库存流水" width="min(1000px, calc(100% - 24px))">
+      <p>{{ historyTitle }}</p>
+      <el-table :data="history" max-height="420" border>
+        <el-table-column label="时间" width="168"><template #default="{row}">{{ new Date(row.operationTime).toLocaleString('zh-CN', { hour12: false }) }}</template></el-table-column>
+        <el-table-column label="操作" width="90"><template #default="{row}">{{ operations[row.operationType] }}</template></el-table-column>
+        <el-table-column prop="beforeQuantity" label="变动前" width="84" />
+        <el-table-column prop="changeQuantity" label="增减量" width="84" />
+        <el-table-column prop="afterQuantity" label="变动后" width="84" />
+        <el-table-column prop="operatorName" label="操作人" width="105" />
+        <el-table-column prop="documentNumber" label="业务编号" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="reason" label="原因" min-width="140" show-overflow-tooltip />
       </el-table>
     </el-dialog>
-
-    <!-- 库存预警对话框 -->
-    <el-dialog
-      v-model="alertDialogVisible"
-      title="库存预警"
-      width="800px"
-    >
-      <el-table :data="alertData" border stripe>
-        <el-table-column prop="productCode" label="产品编码" width="120" />
-        <el-table-column prop="productName" label="产品名称" min-width="150" />
-        <el-table-column prop="warehouseName" label="仓库" width="120" />
-        <el-table-column prop="currentStock" label="当前库存" width="100">
-          <template #default="{ row }">
-            <el-tag type="danger">{{ row.currentStock }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="minStock" label="最小库存" width="100" />
-        <el-table-column prop="alertLevel" label="预警级别" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getAlertTagType(row.alertLevel)">
-              {{ getAlertText(row.alertLevel) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="120">
-          <template #default="{ row }">
-            <el-button type="primary" size="small" @click="handleQuickAdjust(row)">
-              快速补货
-            </el-button>
-          </template>
-        </el-table-column>
+    <el-dialog v-model="warningsVisible" title="库存预警" width="min(800px, calc(100% - 24px))">
+      <el-table :data="warnings" border max-height="420" empty-text="当前没有库存预警">
+        <el-table-column prop="productName" label="商品" min-width="140" />
+        <el-table-column prop="warehouseName" label="仓库" width="100" />
+        <el-table-column prop="availableQuantity" label="可用" width="90" />
+        <el-table-column prop="minStock" label="下限" width="90" />
+        <el-table-column prop="maxStock" label="上限" width="90" />
+        <el-table-column label="状态"><template #default="{row}">{{ states[row.status] }}</template></el-table-column>
       </el-table>
     </el-dialog>
-
-    <!-- 库存盘点对话框 -->
-    <el-dialog
-      v-model="checkDialogVisible"
-      title="库存盘点"
-      width="600px"
-    >
-      <el-form :model="checkForm" label-width="100px">
-        <el-form-item label="盘点名称">
-          <el-input v-model="checkForm.name" placeholder="请输入盘点名称" />
-        </el-form-item>
-        <el-form-item label="盘点仓库">
-          <el-select v-model="checkForm.warehouseId" placeholder="请选择盘点仓库">
-            <el-option 
-              v-for="warehouse in warehouseList" 
-              :key="warehouse.id" 
-              :label="warehouse.name" 
-              :value="warehouse.id" 
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="盘点类型">
-          <el-radio-group v-model="checkForm.type">
-            <el-radio label="full">全盘</el-radio>
-            <el-radio label="partial">抽盘</el-radio>
-            <el-radio label="cycle">循环盘点</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="计划时间">
-          <el-date-picker
-            v-model="checkForm.planTime"
-            type="datetime"
-            placeholder="请选择计划时间"
-          />
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="checkForm.remark" type="textarea" placeholder="请输入备注" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <span class="dialog-footer">
-          <el-button @click="checkDialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="handleCheckSubmit">
-            创建盘点
-          </el-button>
-        </span>
-      </template>
-    </el-dialog>
-
-    <!-- 库存调拨对话框 -->
-    <el-dialog
-      v-model="transferDialogVisible"
-      title="库存调拨"
-      width="600px"
-    >
-      <el-form :model="transferForm" label-width="100px">
-        <el-form-item label="调拨单号">
-          <el-input v-model="transferForm.transferNo" placeholder="系统自动生成" disabled />
-        </el-form-item>
-        <el-form-item label="调出仓库">
-          <el-select v-model="transferForm.fromWarehouseId" placeholder="请选择调出仓库">
-            <el-option 
-              v-for="warehouse in warehouseList" 
-              :key="warehouse.id" 
-              :label="warehouse.name" 
-              :value="warehouse.id" 
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="调入仓库">
-          <el-select v-model="transferForm.toWarehouseId" placeholder="请选择调入仓库">
-            <el-option 
-              v-for="warehouse in warehouseList" 
-              :key="warehouse.id" 
-              :label="warehouse.name" 
-              :value="warehouse.id" 
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="调拨原因">
-          <el-input v-model="transferForm.reason" placeholder="请输入调拨原因" />
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="transferForm.remark" type="textarea" placeholder="请输入备注" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <span class="dialog-footer">
-          <el-button @click="transferDialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="handleTransferSubmit">
-            创建调拨
-          </el-button>
-        </span>
-      </template>
-    </el-dialog>
-  </div>
+  </section>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { 
-  Search, Refresh, Warning, Document, Switch, Edit, 
-  Box, CircleCheck, CircleClose, Plus 
-} from '@element-plus/icons-vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { can } from '@/utils/permission'
 import {
-  getInventoryList,
-  getInventoryById,
-  adjustInventory,
-  getInventoryHistory,
-  getInventoryAlerts,
-  createStockCheck,
-  createStockTransfer,
-  getWarehouses
+  getInventoryPage, getInventoryStatistics, getInventoryHistory, getInventoryAlerts, getWarehouses,
+  getStockProducts, adjustInventory, adjustProductStock, transferInventory, stocktakeInventory
 } from '@/api/erp'
 
-// 响应式数据
-const loading = ref(false)
-const adjustLoading = ref(false)
-const tableData = ref([])
-const warehouseList = ref([])
-const selectedRows = ref([])
-const adjustDialogVisible = ref(false)
-const detailDialogVisible = ref(false)
-const historyDialogVisible = ref(false)
-const alertDialogVisible = ref(false)
-const checkDialogVisible = ref(false)
-const transferDialogVisible = ref(false)
-const adjustFormRef = ref()
-
-// 统计数据
-const stats = reactive({
-  totalProducts: 0,
-  normalStock: 0,
-  lowStock: 0,
-  outOfStock: 0
-})
-
-// 搜索表单
-const searchForm = reactive({
-  productName: '',
-  productCode: '',
-  warehouseId: '',
-  stockStatus: ''
-})
-
-// 分页
-const pagination = reactive({
-  page: 1,
-  size: 10,
-  total: 0
-})
-
-// 调整表单
-const adjustForm = reactive({
-  inventoryId: null,
-  productName: '',
-  currentStock: 0,
-  type: 'in',
-  quantity: 1,
-  reason: '',
-  remark: ''
-})
-
-// 详情数据
-const detailData = reactive({})
-
-// 历史记录数据
-const historyData = ref([])
-
-// 预警数据
-const alertData = ref([])
-
-// 盘点表单
-const checkForm = reactive({
-  name: '',
-  warehouseId: '',
-  type: 'full',
-  planTime: '',
-  remark: ''
-})
-
-// 调拨表单
-const transferForm = reactive({
-  transferNo: '',
-  fromWarehouseId: '',
-  toWarehouseId: '',
-  reason: '',
-  remark: ''
-})
-
-// 调整表单验证规则
-const adjustRules = {
-  type: [{ required: true, message: '请选择调整类型', trigger: 'change' }],
-  quantity: [{ required: true, message: '请输入数量', trigger: 'blur' }],
-  reason: [{ required: true, message: '请选择调整原因', trigger: 'change' }]
-}
-
-// 获取库存列表
-const getList = async () => {
+const titles = { in: '入库', out: '出库', adjust: '调整', transfer: '调拨', stocktake: '盘点' }
+const operations = { 1: '入库', 2: '出库', 3: '调拨', 4: '盘点', 7: '调整' }
+const states = { '0': '正常', '1': '库存不足', '2': '库存过高' }
+const media = window.matchMedia('(max-width: 680px)')
+const compact = ref(media.matches)
+const resize = event => { compact.value = event.matches }
+const current = ref(1), size = ref(10), total = ref(0)
+const rows = ref([]), warehouses = ref([]), filters = ref({}), totals = ref({}), listError = ref('')
+const loading = ref(false), saving = ref(false), visible = ref(false), finding = ref(false)
+const historyVisible = ref(false), history = ref([]), historyTitle = ref('')
+const warningsVisible = ref(false), warnings = ref([])
+const mode = ref('in'), businessNo = ref(''), reason = ref(''), lines = ref([]), options = ref([])
+const absolute = computed(() => ['stocktake', 'adjust'].includes(mode.value))
+let revision = 0, query = 0
+async function load() {
+  const version = ++revision
   loading.value = true
   try {
-    const params = {
-      page: pagination.page,
-      size: pagination.size,
-      ...searchForm
-    }
-    const response = await getInventoryList(params)
-    tableData.value = response.data.records
-    pagination.total = response.data.total
-    
-    // 更新统计数据
-    updateStats(response.data.records)
-  } catch (error) {
-    ElMessage.error('获取库存列表失败')
+    const { data } = await getInventoryPage({ ...filters.value, current: current.value, size: size.value })
+    if (version !== revision) return
+    rows.value = data.records
+    total.value = data.total
+    listError.value = ''
+  } catch {
+    if (version !== revision) return
+    listError.value = '加载失败，请重新搜索'
+    rows.value = []
+    total.value = 0
   } finally {
-    loading.value = false
+    if (version === revision) loading.value = false
   }
 }
-
-// 获取仓库列表
-const getWarehouseList = async () => {
+function search() { current.value = 1; load() }
+async function summary() {
+  try { totals.value = (await getInventoryStatistics()).data } catch { totals.value = {} }
+}
+async function loadProducts(keyword) {
+  const version = ++query
+  finding.value = true
   try {
-    const response = await getWarehouses()
-    warehouseList.value = response.data
-  } catch (error) {
-    ElMessage.error('获取仓库列表失败')
+    const { data } = await getStockProducts({ productCode: keyword.trim() })
+    if (version !== query) return
+    const retained = options.value.filter(p => lines.value.some(line => line.productId === p.productId))
+    const enabled = data.records.filter(p => p.status === 1)
+    options.value = [...new Map([...retained, ...enabled].map(p => [p.productId, p])).values()]
+  } catch {
+    ElMessage.error('商品加载失败')
+  } finally {
+    if (version === query) finding.value = false
   }
 }
-
-// 更新统计数据
-const updateStats = (data) => {
-  stats.totalProducts = data.length
-  stats.normalStock = data.filter(item => item.currentStock > item.minStock).length
-  stats.lowStock = data.filter(item => item.currentStock <= item.minStock && item.currentStock > 0).length
-  stats.outOfStock = data.filter(item => item.currentStock <= 0).length
+function newLine(row) {
+  return {
+    key: crypto.randomUUID(), fixed: !!row, productId: row?.productId,
+    warehouseId: row?.warehouseId ?? warehouses.value.find(w => w.isDefault === 1)?.id,
+    quantity: absolute.value ? row?.quantity : 1, before: row?.quantity
+  }
 }
-
-// 搜索
-const handleSearch = () => {
-  pagination.page = 1
-  getList()
+function open(action, row) {
+  if (!warehouses.value.length) return ElMessage.warning('没有可用仓库，请刷新后重试')
+  mode.value = action
+  businessNo.value = crypto.randomUUID()
+  reason.value = ''
+  lines.value = [newLine(row)]
+  options.value = row ? [row] : []
+  visible.value = true
+  if (!row) loadProducts('')
 }
-
-// 重置
-const handleReset = () => {
-  Object.assign(searchForm, {
-    productName: '',
-    productCode: '',
-    warehouseId: '',
-    stockStatus: ''
-  })
-  pagination.page = 1
-  getList()
-}
-
-// 查看详情
-const handleView = async (row) => {
+async function submit() {
+  if (saving.value) return
+  if (!/^[A-Za-z0-9._:-]{1,80}$/.test(businessNo.value)) return ElMessage.warning('业务编号限字母、数字、点、横线、下划线及冒号')
+  const batch = lines.value.map(({productId, warehouseId, targetWarehouseId, quantity}) => ({
+    businessNo: businessNo.value, reason: reason.value, productId, warehouseId, targetWarehouseId, quantity
+  }))
+  if (batch.some(line => !line.productId || !line.warehouseId || !Number.isInteger(line.quantity))) {
+    return ElMessage.warning('请选择商品、仓库并填写数量')
+  }
+  const line = batch[0]
+  if (mode.value === 'transfer' && !line.targetWarehouseId) return ElMessage.warning('请选择调入仓库')
+  saving.value = true
   try {
-    const response = await getInventoryById(row.id)
-    Object.assign(detailData, response.data)
-    detailDialogVisible.value = true
-  } catch (error) {
-    ElMessage.error('获取库存详情失败')
-  }
+    let response
+    if (mode.value === 'stocktake') response = await stocktakeInventory(batch)
+    else if (mode.value === 'transfer') response = await transferInventory(line)
+    else if (mode.value === 'adjust') response = await adjustInventory(line)
+    else response = await adjustProductStock(line.productId, { ...line, type: mode.value })
+    if (response.data !== batch.length) return ElMessage.error('库存未全部更新，请核对流水')
+    visible.value = false
+    ElMessage.success(`${titles[mode.value]}成功`)
+    current.value = 1
+    await Promise.all([load(), summary()])
+  } catch {
+    // Keep the same business number after an uncertain response so a retry is safe.
+  } finally { saving.value = false }
 }
-
-// 库存调整
-const handleAdjust = (row) => {
-  Object.assign(adjustForm, {
-    inventoryId: row.id,
-    productName: row.productName,
-    currentStock: row.currentStock,
-    type: 'in',
-    quantity: 1,
-    reason: '',
-    remark: ''
-  })
-  adjustDialogVisible.value = true
-}
-
-// 查看历史记录
-const handleHistory = async (row) => {
+async function showHistory(row) {
   try {
-    const response = await getInventoryHistory(row.id)
-    historyData.value = response.data
-    historyDialogVisible.value = true
-  } catch (error) {
-    ElMessage.error('获取库存记录失败')
-  }
+    history.value = (await getInventoryHistory(row.productId, { warehouseId: row.warehouseId })).data
+    historyTitle.value = `${row.productName} · ${row.warehouseName}`
+    historyVisible.value = true
+  } catch { ElMessage.error('读取库存流水失败') }
 }
-
-// 库存预警
-const handleStockAlert = async () => {
+async function showWarnings() {
   try {
-    const response = await getInventoryAlerts()
-    alertData.value = response.data
-    alertDialogVisible.value = true
-  } catch (error) {
-    ElMessage.error('获取库存预警失败')
-  }
+    const { data } = await getInventoryAlerts()
+    warnings.value = [...data.lowStockList, ...data.highStockList]
+    warningsVisible.value = true
+  } catch { ElMessage.error('读取库存预警失败') }
 }
-
-// 库存盘点
-const handleStockCheck = () => {
-  Object.assign(checkForm, {
-    name: '',
-    warehouseId: '',
-    type: 'full',
-    planTime: '',
-    remark: ''
-  })
-  checkDialogVisible.value = true
-}
-
-// 库存调拨
-const handleStockTransfer = () => {
-  Object.assign(transferForm, {
-    transferNo: 'TF' + Date.now(),
-    fromWarehouseId: '',
-    toWarehouseId: '',
-    reason: '',
-    remark: ''
-  })
-  transferDialogVisible.value = true
-}
-
-// 快速库存调整
-const handleStockAdjust = () => {
-  ElMessage.info('请选择具体产品进行库存调整')
-}
-
-// 快速补货
-const handleQuickAdjust = (row) => {
-  Object.assign(adjustForm, {
-    inventoryId: row.id,
-    productName: row.productName,
-    currentStock: row.currentStock,
-    type: 'in',
-    quantity: row.minStock - row.currentStock,
-    reason: 'purchase',
-    remark: '库存预警自动补货'
-  })
-  adjustDialogVisible.value = true
-}
-
-// 表格选择变化
-const handleSelectionChange = (selection) => {
-  selectedRows.value = selection
-}
-
-// 分页大小变化
-const handleSizeChange = (size) => {
-  pagination.size = size
-  pagination.page = 1
-  getList()
-}
-
-// 当前页变化
-const handleCurrentChange = (page) => {
-  pagination.page = page
-  getList()
-}
-
-// 提交调整
-const handleAdjustSubmit = () => {
-  adjustFormRef.value.validate(async (valid) => {
-    if (valid) {
-      adjustLoading.value = true
-      try {
-        await adjustInventory(adjustForm.inventoryId, {
-          type: adjustForm.type,
-          quantity: adjustForm.quantity,
-          reason: adjustForm.reason,
-          remark: adjustForm.remark
-        })
-        ElMessage.success('库存调整成功')
-        adjustDialogVisible.value = false
-        getList()
-      } catch (error) {
-        ElMessage.error('库存调整失败')
-      } finally {
-        adjustLoading.value = false
-      }
-    }
-  })
-}
-
-// 提交盘点
-const handleCheckSubmit = async () => {
-  try {
-    await createStockCheck(checkForm)
-    ElMessage.success('盘点任务创建成功')
-    checkDialogVisible.value = false
-  } catch (error) {
-    ElMessage.error(error.message || '盘点任务创建失败')
-  }
-}
-
-// 提交调拨
-const handleTransferSubmit = async () => {
-  try {
-    await createStockTransfer(transferForm)
-    ElMessage.success('调拨单创建成功')
-    transferDialogVisible.value = false
-  } catch (error) {
-    ElMessage.error(error.message || '调拨单创建失败')
-  }
-}
-
-// 获取库存标签类型
-const getStockTagType = (current, min, max) => {
-  if (current <= 0) return 'danger'
-  if (current <= min) return 'warning'
-  if (current >= max) return 'info'
-  return 'success'
-}
-
-// 获取状态标签类型
-const getStatusTagType = (current, min) => {
-  if (current <= 0) return 'danger'
-  if (current <= min) return 'warning'
-  return 'success'
-}
-
-// 获取状态文本
-const getStatusText = (current, min) => {
-  if (current <= 0) return '缺货'
-  if (current <= min) return '不足'
-  return '正常'
-}
-
-// 获取操作标签类型
-const getOperationTagType = (type) => {
-  const typeMap = {
-    in: 'success',
-    out: 'warning',
-    set: 'info',
-    transfer: 'primary'
-  }
-  return typeMap[type] || ''
-}
-
-// 获取操作文本
-const getOperationText = (type) => {
-  const typeMap = {
-    in: '入库',
-    out: '出库',
-    set: '设置',
-    transfer: '调拨'
-  }
-  return typeMap[type] || type
-}
-
-// 获取预警标签类型
-const getAlertTagType = (level) => {
-  const levelMap = {
-    high: 'danger',
-    medium: 'warning',
-    low: 'info'
-  }
-  return levelMap[level] || ''
-}
-
-// 获取预警文本
-const getAlertText = (level) => {
-  const levelMap = {
-    high: '严重',
-    medium: '警告',
-    low: '提醒'
-  }
-  return levelMap[level] || level
-}
-
-// 页面加载时获取数据
-onMounted(() => {
-  getList()
-  getWarehouseList()
+onMounted(async () => {
+  media.addEventListener('change', resize)
+  load()
+  summary()
+  try { warehouses.value = (await getWarehouses()).data } catch { ElMessage.error('读取仓库失败') }
 })
+onBeforeUnmount(() => media.removeEventListener('change', resize))
 </script>
 
 <style scoped>
-.inventory-management {
-  padding: 20px;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-
-.page-header h2 {
-  margin: 0;
-  color: #303133;
-}
-
-.header-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.stats-cards {
-  margin-bottom: 20px;
-}
-
-.stats-card {
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.stats-content {
-  display: flex;
-  align-items: center;
-  padding: 10px;
-}
-
-.stats-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 15px;
-  font-size: 24px;
-  color: white;
-}
-
-.stats-icon.total {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.stats-icon.normal {
-  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-}
-
-.stats-icon.warning {
-  background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-}
-
-.stats-icon.danger {
-  background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
-}
-
-.stats-info {
-  flex: 1;
-}
-
-.stats-value {
-  font-size: 28px;
-  font-weight: bold;
-  color: #303133;
-  line-height: 1;
-}
-
-.stats-label {
-  font-size: 14px;
-  color: #909399;
-  margin-top: 5px;
-}
-
-.search-area {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  margin-bottom: 20px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.table-area {
-  background: #fff;
-  padding: 20px;
-  border-radius: 4px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.pagination-area {
-  margin-top: 20px;
-  text-align: right;
-}
-
-.dialog-footer {
-  text-align: right;
-}
-
-.positive {
-  color: #67c23a;
-  font-weight: bold;
-}
-
-.negative {
-  color: #f56c6c;
-  font-weight: bold;
-}
-
-:deep(.el-table) {
-  font-size: 14px;
-}
-
-:deep(.el-table th) {
-  background-color: #fafafa;
-}
-
-:deep(.el-card__body) {
-  padding: 15px;
+.stock { padding: 20px; min-width: 0; }
+header, .metrics, .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+header { justify-content: space-between; margin-bottom: 20px; }
+h2 { margin: 0; color: #303133; }
+.actions :deep(.el-button) { margin: 0; }
+.metrics { gap: 14px 30px; color: #606266; margin-bottom: 20px; }
+.metrics strong { color: #303133; margin-left: 6px; font-size: 20px; }
+.filters { padding: 18px 16px 0; background: white; margin-bottom: 16px; }
+.filters :deep(.el-input), .filters :deep(.el-select) { width: 172px; }
+.pagination { margin-top: 16px; overflow-x: auto; }
+.line { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; border-top: 1px solid #ebeef5; padding: 14px 0; }
+.line :deep(.el-select), .line :deep(.el-input-number) { width: 100%; }
+.wide { grid-column: 1 / -1; }
+.reason { margin-top: 14px; }
+@media (max-width: 680px) {
+  .stock { padding: 12px; }
+  .filters { padding-inline: 0; }
+  .filters :deep(.el-form-item) { display: flex; margin-right: 0; }
+  .filters :deep(.el-input), .filters :deep(.el-select) { width: 100%; }
+  .line { grid-template-columns: 1fr; }
 }
 </style>

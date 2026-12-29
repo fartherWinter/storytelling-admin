@@ -1,5 +1,6 @@
 <template>
-  <div class="admin-workflow-container">
+  <ApprovalDesk v-if="useIndependentWorkflow" />
+  <div v-else class="admin-workflow-container">
     <el-card class="box-card">
       <template #header>
         <div class="card-header">
@@ -226,6 +227,9 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import axios from 'axios'
 import VueSignaturePad from 'vue-signature-pad'
+import ApprovalDesk from './ApprovalDesk.vue'
+
+const useIndependentWorkflow = import.meta.env.VITE_ACCEPTANCE === 'true'
 
 // 折叠面板激活项
 const activeNames = ref(['1', '3'])
@@ -880,6 +884,7 @@ const downloadProcessDiagram = () => {
 
 // 页面加载时执行
 onMounted(() => {
+  if (useIndependentWorkflow) return
   tableLoading.value = true
   Promise.all([
     fetchTodoTasks(),

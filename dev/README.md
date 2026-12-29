@@ -31,7 +31,7 @@ or paste the file into logs/chat. Preserve this file alongside the Docker volume
 Deleting it does not reset passwords in existing databases.
 
 Migrations in `dev/database` cover system users/departments/roles/menus/relations
-and basic ERP customer CRUD only. This is not a complete production schema.
+and ERP master data (V001, V002, V004), including the follow-up table required by customer statistics. For full acceptance use [Run-All](../docs/ACCEPTANCE.md).
 The shared Flowable engine manages its own tables. Do not batch-import `sql/`,
 which contains incompatible and destructive historical scripts.
 
@@ -39,7 +39,7 @@ Applied filenames and SHA-256 checksums are stored in `dev_schema_version`.
 Reruns preserve data and reject changed applied migrations; add a new migration
 instead. MySQL DDL is not transactional, so a failed migration may need a
 forward-only repair. Admin is seeded only if ID 1 is absent, using the existing
-salted-MD5 application contract (not a recommended production password scheme).
+legacy salted-MD5 format. A successful login upgrades it to BCrypt.
 
 Logs and the admin PID are stored in `.local/`. A launch message confirms process
 creation only; the script then waits up to 180 seconds for

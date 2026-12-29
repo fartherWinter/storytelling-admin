@@ -37,7 +37,7 @@ public class ExcelExporter {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         
         try (Workbook workbook = new XSSFWorkbook()) {
-            Sheet sheet = workbook.createSheet(template.getTemplateName());
+            Sheet sheet = workbook.createSheet(org.apache.poi.ss.util.WorkbookUtil.createSafeSheetName(template.getTemplateName()));
             
             // 创建标题样式
             CellStyle headerStyle = workbook.createCellStyle();
@@ -114,7 +114,7 @@ public class ExcelExporter {
             header.append(escapeCSV(columns.get(i)));
         }
         header.append("\n");
-        outputStream.write(header.toString().getBytes());
+        outputStream.write(header.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         
         // 写入数据
         for (Map<String, Object> rowData : data) {
@@ -131,7 +131,7 @@ public class ExcelExporter {
                 }
             }
             row.append("\n");
-            outputStream.write(row.toString().getBytes());
+            outputStream.write(row.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
         
         return outputStream.toByteArray();
@@ -197,7 +197,7 @@ public class ExcelExporter {
         html.append("</body>\n");
         html.append("</html>");
         
-        outputStream.write(html.toString().getBytes());
+        outputStream.write(html.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         return outputStream.toByteArray();
     }
 
@@ -208,19 +208,7 @@ public class ExcelExporter {
      * @return 列名列表
      */
     private static List<String> parseColumnConfig(String columnConfig) {
-        // 这里简化处理，实际应解析JSON配置
-        // 如果没有配置，使用默认列
-        if (columnConfig == null || columnConfig.isEmpty()) {
-            List<String> defaultColumns = new ArrayList<>();
-            defaultColumns.add("id");
-            defaultColumns.add("name");
-            defaultColumns.add("value");
-            defaultColumns.add("date");
-            return defaultColumns;
-        }
-        
-        // TODO: 解析JSON配置获取列名列表
-        return new ArrayList<>();
+        return List.of(columnConfig.split(","));
     }
 
     /**

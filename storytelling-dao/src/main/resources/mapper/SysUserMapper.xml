@@ -68,7 +68,7 @@
             <if test="sex != null">sex = #{sex},</if>
             <if test="avatar != null and avatar != ''">avatar = #{avatar},</if>
             <if test="password != null and password != ''">password = #{password},</if>
-            <if test="salt != null and salt != ''">salt = #{salt},</if>
+            <if test="salt != null">salt = #{salt},</if>
             <if test="status != null">status = #{status},</if>
             <if test="loginIp != null and loginIp != ''">login_ip = #{loginIp},</if>
             <if test="loginDate != null">login_date = #{loginDate},</if>
@@ -151,7 +151,7 @@
         d.dept_id, d.parent_id, d.dept_name, d.order_num, d.leader, d.status as dept_status
         from sys_user u
         left join sys_dept d on u.dept_id = d.dept_id
-        where u.user_id = #{userId}
+        where u.user_id = #{userId} and u.del_flag = 0
     </select>
 
     <!-- 新增用户信息 -->
@@ -167,7 +167,7 @@
         <if test="sex != null">sex,</if>
         <if test="avatar != null and avatar != ''">avatar,</if>
         <if test="password != null and password != ''">password,</if>
-        <if test="salt != null and salt != ''">salt,</if>
+        <if test="salt != null">salt,</if>
         <if test="status != null">status,</if>
         <if test="createBy != null and createBy != ''">create_by,</if>
         <if test="remark != null and remark != ''">remark,</if>
@@ -183,7 +183,7 @@
         <if test="sex != null">#{sex},</if>
         <if test="avatar != null and avatar != ''">#{avatar},</if>
         <if test="password != null and password != ''">#{password},</if>
-        <if test="salt != null and salt != ''">#{salt},</if>
+        <if test="salt != null">#{salt},</if>
         <if test="status != null">#{status},</if>
         <if test="createBy != null and createBy != ''">#{createBy},</if>
         <if test="remark != null and remark != ''">#{remark},</if>
@@ -198,7 +198,7 @@
 
     <!-- 重置用户密码 -->
     <update id="resetUserPwd">
-        update sys_user set password = #{password} where user_name = #{userName}
+        update sys_user set password = #{password}, salt = '', pwd_update_date=now() where user_name = #{userName} and del_flag=0
     </update>
 
     <!-- 通过用户ID删除用户 -->
@@ -232,11 +232,41 @@
         where email = #{email} and del_flag = 0 limit 1
     </select>
 
+    <!-- 1: all; 2: explicit departments; 3: current; 4: subtree; 5: only self. -->
+    <sql id="visibleDept">
+        exists (select 1 from sys_user me
+          join sys_user_role ur on ur.user_id=me.user_id
+          join sys_role r on r.role_id=ur.role_id
+          where me.user_id=#{actor} and me.status=0 and me.del_flag=0
+            and r.status='0' and r.del_flag='0' and ur.enabled=1
+            and (ur.effective_date is null or ur.effective_date &lt;= now())
+            and (ur.expiry_date is null or ur.expiry_date &gt; now())
+            and (r.data_scope='1'
+              or (r.data_scope='2' and exists(select 1 from sys_role_dept rd where rd.role_id=r.role_id and rd.dept_id=d.dept_id))
+              or (r.data_scope in ('3','4') and me.dept_id=d.dept_id)
+              or (r.data_scope='4' and find_in_set(me.dept_id,d.ancestors))))
+    </sql>
+    <sql id="userScope">
+        <if test="actor == null or actor != 1">
+            and (u.user_id=#{actor} or (u.user_id != 1 and <include refid="visibleDept"/>))
+        </if>
+    </sql>
+    <select id="countAccessibleUsers" resultType="int">
+        select count(*) from sys_user u left join sys_dept d on u.dept_id=d.dept_id
+        where u.del_flag=0 and u.user_id=#{target}
+        <include refid="userScope"/>
+    </select>
+    <select id="accessibleDepts" resultType="long">
+        select d.dept_id from sys_dept d where d.del_flag='0' and <include refid="visibleDept"/>
+    </select>
+
     <!-- 分页查询用户 -->
     <select id="findByPage" resultMap="SysUserResult">
         select u.user_id, u.dept_id, u.user_name, u.nick_name, u.user_type, u.email, u.phone_number, u.sex, u.avatar, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, d.dept_name, d.leader from sys_user u
         left join sys_dept d on u.dept_id = d.dept_id
         where u.del_flag = 0
+        <include refid="userScope"/>
+        <if test="params.deptId != null">AND u.dept_id=#{params.deptId}</if>
         <if test="params.userName != null and params.userName != ''">
             AND u.user_name like concat('%', #{params.userName}, '%')
         </if>

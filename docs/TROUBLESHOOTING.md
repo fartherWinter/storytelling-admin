@@ -1,0 +1,19 @@
+# Windows 验收排错
+
+先确认运行 ID。`runs/<ID>/reports/summary.md` 给出失败阶段，`remaining-issues.md` 列出未执行项；运行中的进度见 `.local/acceptance/progress.json`，日志见 `.local/acceptance/logs/`。以下命令都在仓库根目录执行。
+
+| 现象 | 处理 |
+|---|---|
+| `Preflight` 找不到工具，或 Docker 非 Linux | 从 PowerShell 7.4+ 启动；检查 `javac -version`、`mvn -version`、`node --version`、`docker compose version`。使用 JDK 17+、Node 20+ 和 Docker Desktop Linux 容器。 |
+| `run.lock` 被占用 | 另一次验收或启动正在执行。运行 `pwsh -NoProfile -File ./scripts/Get-Status.ps1` 查看当前状态。进程退出时锁会自动释放；不需要删锁文件。 |
+| 端口冲突 | 保留其它项目的监听进程。执行 `Stop-All.ps1` 后使用 `Run-All.ps1 -PortOffset 100` 整组迁移，地址见 `environment.json`。 |
+| `BackendBuild` 或 `FrontendBuild` 失败 | 检查 `maven.log`、模块 `target/surefire-reports`、`npm-ci.log`、`vite-build.log`、`playwright-install.log`。缺少缓存时去掉 `-Offline`。不要只重打单个依赖共享组件的模块；手工构建请在根目录使用 `-am`。 |
+| Windows 无法替换 JAR | 先结束占用 `target` 中对应文件的本项目开发任务，或使用其原启动工具停止。验收进程运行 `.local/acceptance/apps` 下的副本。避免另外开一个 Maven 进程并发改写同一目录。 |
+| Docker 健康检查失败 | 执行 `pwsh -NoProfile -File ./scripts/Get-Status.ps1`，再看 Docker Desktop 中对应服务日志。保留凭据与命名卷的配对；不要用删除卷处理密码问题。 |
+| 迁移校验不同 | 还原已执行版本的原始字节，包括行尾；变更通过新增版本提交。具体表归属见[数据库](DATABASE.md)。不要批量导入旧 `sql/`。 |
+| 进程退出或启动超时 | 查看 `logs/<应用>.log` 与 `.err`。数据库有两个 catalog，检查独立工作流连接的是 `storytelling_workflow`。验证失败后如需重启，先 `Stop-All` 再 `Run-All -Resume`。 |
+| 401、403 或页面跳转 | 先按[账号权限](ACCEPTANCE.md)确认角色。检查 UI 地址是否为验收端口、网关路由是否匹配、登录账号是否被停用。自动化会注销其测试会话，手工体验在跑完后重新登录。 |
+| `Browser` 失败 | 查 `browser-results.json` 的 `failure.phase`、`errors` 和运行目录内 `failed-*.png`；仅重测可执行 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module Browser`。 |
+| PDF 缺字或导出失败 | 检查本机中文字体、`REPORT_PDF_FONT` 及 `.local/acceptance/files` 写入权限。下载样本在 `downloads/`，失败状态和错误摘要在 `report_record`。 |
+
+用 `Test-All.ps1 -Module 'Smoke,Gateway'` 区分网关配置和业务逻辑问题。完整续跑命令：`pwsh -NoProfile -File ./scripts/Run-All.ps1 -Resume`。自动化和浏览器报告只保留必要检查信息；应用的原始本地日志应按本机开发资料保管。

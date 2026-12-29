@@ -13,7 +13,7 @@ import com.chennian.storytelling.service.SysUserService;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import io.swagger.annotations.ApiParam;
-import org.springframework.security.access.prepost.PreAuthorize;
+import cn.dev33.satoken.annotation.SaCheckPermission;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -48,14 +48,14 @@ public class UnifiedPermissionController {
 
     @ApiOperation("分页查询角色列表")
     @GetMapping("/roles")
-    @PreAuthorize("hasAuthority('system:role:list')")
+    @SaCheckPermission("system:role:list")
     public ServerResponseEntity<IPage<SysRole>> getRoleList(RoleDTO roleDTO) {
         return unifiedPermissionService.getRoleList(roleDTO);
     }
 
     @ApiOperation("根据角色ID查询角色信息")
     @GetMapping("/roles/{roleId}")
-    @PreAuthorize("hasAuthority('system:role:query')")
+    @SaCheckPermission("system:role:query")
     public ServerResponseEntity<SysRole> getRoleById(
             @ApiParam("角色ID") @PathVariable @NotNull Long roleId) {
         return unifiedPermissionService.getRoleById(roleId);
@@ -63,7 +63,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("新增角色")
     @PostMapping("/roles")
-    @PreAuthorize("hasAuthority('system:role:add')")
+    @SaCheckPermission("system:role:add")
     public ServerResponseEntity<Void> saveRole(@Valid @RequestBody SysRole role) {
         SysUser sysUser = sysUserService.selectUserById(SecurityUtils.getUserId());
         role.setCreateBy(sysUser.getUserName());
@@ -72,7 +72,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("修改角色")
     @PutMapping("/roles")
-    @PreAuthorize("hasAuthority('system:role:edit')")
+    @SaCheckPermission("system:role:edit")
     public ServerResponseEntity<Void> updateRole(@Valid @RequestBody SysRole role) {
         SysUser sysUser = sysUserService.selectUserById(SecurityUtils.getUserId());
         role.setUpdateBy(sysUser.getUserName());
@@ -81,7 +81,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("删除角色")
     @DeleteMapping("/roles/{roleId}")
-    @PreAuthorize("hasAuthority('system:role:remove')")
+    @SaCheckPermission("system:role:remove")
     public ServerResponseEntity<Void> deleteRole(
             @ApiParam("角色ID") @PathVariable @NotNull Long roleId) {
         return unifiedPermissionService.deleteRole(roleId);
@@ -93,7 +93,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("获取权限树")
     @GetMapping("/permissions/tree")
-    @PreAuthorize("hasAuthority('system:permission:list')")
+    @SaCheckPermission("system:permission:list")
     public ServerResponseEntity<List<SysPermission>> getPermissionTree(
             @ApiParam("权限类型") @RequestParam(required = false) String permissionType) {
         return unifiedPermissionService.getPermissionTree(permissionType);
@@ -101,7 +101,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("根据角色ID获取权限列表")
     @GetMapping("/permissions/role/{roleId}")
-    @PreAuthorize("hasAuthority('system:permission:query')")
+    @SaCheckPermission("system:permission:query")
     public ServerResponseEntity<List<SysPermission>> getPermissionsByRoleId(
             @ApiParam("角色ID") @PathVariable @NotNull Long roleId) {
         return unifiedPermissionService.getPermissionsByRoleId(roleId);
@@ -109,7 +109,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("新增权限")
     @PostMapping("/permissions")
-    @PreAuthorize("hasAuthority('system:permission:add')")
+    @SaCheckPermission("system:permission:add")
     public ServerResponseEntity<Void> savePermission(@Valid @RequestBody SysPermission permission) {
         SysUser sysUser = sysUserService.selectUserById(SecurityUtils.getUserId());
         permission.setCreateBy(sysUser.getUserName());
@@ -118,7 +118,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("修改权限")
     @PutMapping("/permissions")
-    @PreAuthorize("hasAuthority('system:permission:edit')")
+    @SaCheckPermission("system:permission:edit")
     public ServerResponseEntity<Void> updatePermission(@Valid @RequestBody SysPermission permission) {
         SysUser sysUser = sysUserService.selectUserById(SecurityUtils.getUserId());
         permission.setUpdateBy(sysUser.getUserName());
@@ -127,7 +127,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("删除权限")
     @DeleteMapping("/permissions/{permissionId}")
-    @PreAuthorize("hasAuthority('system:permission:remove')")
+    @SaCheckPermission("system:permission:remove")
     public ServerResponseEntity<Void> deletePermission(
             @ApiParam("权限ID") @PathVariable @NotNull Long permissionId) {
         return unifiedPermissionService.deletePermission(permissionId);
@@ -139,7 +139,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("为角色分配权限")
     @PostMapping("/roles/{roleId}/permissions")
-    @PreAuthorize("hasAuthority('system:role:edit')")
+    @SaCheckPermission("system:role:edit")
     public ServerResponseEntity<Void> assignPermissionsToRole(
             @ApiParam("角色ID") @PathVariable @NotNull Long roleId,
             @ApiParam("权限ID列表") @RequestBody @NotEmpty List<Long> permissionIds) {
@@ -152,7 +152,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("根据用户ID获取角色列表")
     @GetMapping("/users/{userId}/roles")
-    @PreAuthorize("hasAuthority('system:user:query')")
+    @SaCheckPermission("system:user:query")
     public ServerResponseEntity<List<SysRole>> getRolesByUserId(
             @ApiParam("用户ID") @PathVariable @NotNull Long userId) {
         return unifiedPermissionService.getRolesByUserId(userId);
@@ -160,7 +160,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("为用户分配角色")
     @PostMapping("/users/{userId}/roles")
-    @PreAuthorize("hasAuthority('system:user:edit')")
+    @SaCheckPermission("system:user:edit")
     public ServerResponseEntity<Void> assignRolesToUser(
             @ApiParam("用户ID") @PathVariable @NotNull Long userId,
             @ApiParam("用户角色关联信息列表") @RequestBody @NotEmpty List<UserRoleDTO> userRoles) {
@@ -169,7 +169,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("获取用户权限列表")
     @GetMapping("/users/{userId}/permissions")
-    @PreAuthorize("hasAuthority('system:user:query')")
+    @SaCheckPermission("system:user:query")
     public ServerResponseEntity<List<String>> getUserPermissions(
             @ApiParam("用户ID") @PathVariable @NotNull Long userId) {
         return unifiedPermissionService.getUserPermissions(userId);
@@ -177,7 +177,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("检查用户是否有指定权限")
     @GetMapping("/users/{userId}/permissions/{permissionCode}/check")
-    @PreAuthorize("hasAuthority('system:user:query')")
+    @SaCheckPermission("system:user:query")
     public ServerResponseEntity<Boolean> hasPermission(
             @ApiParam("用户ID") @PathVariable @NotNull Long userId,
             @ApiParam("权限编码") @PathVariable @NotNull String permissionCode) {
@@ -190,21 +190,21 @@ public class UnifiedPermissionController {
 
     @ApiOperation("获取工作流角色列表")
     @GetMapping("/workflow/roles")
-    @PreAuthorize("hasAuthority('workflow:role:list')")
+    @SaCheckPermission("workflow:role:list")
     public ServerResponseEntity<List<SysRole>> getWorkflowRoles() {
         return unifiedPermissionService.getWorkflowRoles();
     }
 
     @ApiOperation("获取工作流权限列表")
     @GetMapping("/workflow/permissions")
-    @PreAuthorize("hasAuthority('workflow:permission:list')")
+    @SaCheckPermission("workflow:permission:list")
     public ServerResponseEntity<List<SysPermission>> getWorkflowPermissions() {
         return unifiedPermissionService.getWorkflowPermissions();
     }
 
     @ApiOperation("检查用户是否有工作流操作权限")
     @GetMapping("/workflow/users/{userId}/permissions/{processKey}/{operation}/check")
-    @PreAuthorize("hasAuthority('workflow:permission:check')")
+    @SaCheckPermission("workflow:permission:check")
     public ServerResponseEntity<Boolean> hasWorkflowPermission(
             @ApiParam("用户ID") @PathVariable @NotNull Long userId,
             @ApiParam("流程标识") @PathVariable @NotNull String processKey,
@@ -253,7 +253,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("获取权限统计信息")
     @GetMapping("/statistics")
-    @PreAuthorize("hasAuthority('system:permission:statistics')")
+    @SaCheckPermission("system:permission:statistics")
     public ServerResponseEntity<Object> getPermissionStatistics() {
         // 实现权限统计功能
         return unifiedPermissionService.getPermissionStatistics();
@@ -261,7 +261,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("导出权限配置")
     @GetMapping("/export")
-    @PreAuthorize("hasAuthority('system:permission:export')")
+    @SaCheckPermission("system:permission:export")
     public ServerResponseEntity<Object> exportPermissionConfig() {
         // 实现权限配置导出功能
         try {
@@ -274,7 +274,7 @@ public class UnifiedPermissionController {
 
     @ApiOperation("导入权限配置")
     @PostMapping("/import")
-    @PreAuthorize("hasAuthority('system:permission:import')")
+    @SaCheckPermission("system:permission:import")
     public ServerResponseEntity<Object> importPermissionConfig(@RequestParam("configData") String configData) {
         return ServerResponseEntity.showFailMsg("权限配置导入尚未实现，未修改任何数据");
     }
