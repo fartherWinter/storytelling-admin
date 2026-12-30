@@ -5,12 +5,12 @@ function Get-AppPath($Name) {
     return Join-Path $script:LocalDirectory "apps/$mod.jar"
 }
 function Save-ProcessMap {
-    $script:ProcessMap | ConvertTo-Json | Set-Content "$script:LocalDirectory/processes.json"
+    $script:ProcessMap | ConvertTo-Json | Set-Content -Path "$script:LocalDirectory/processes.json" -Encoding UTF8
 }
 function Read-ProcessMap {
     $script:ProcessMap = @{}
     if (Test-Path "$script:LocalDirectory/processes.json") {
-        $script:ProcessMap = Get-Content "$script:LocalDirectory/processes.json" -Raw | ConvertFrom-Json -AsHashtable
+        $script:ProcessMap = Get-Content -Path "$script:LocalDirectory/processes.json" -Encoding UTF8 -Raw | ConvertFrom-Json -AsHashtable
     }
 }
 function Get-OwnedProcess($Name) {

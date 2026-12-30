@@ -17,6 +17,7 @@ import com.chennian.storytelling.dao.InventoryLogMapper;
 import com.chennian.storytelling.dao.InventoryMapper;
 import com.chennian.storytelling.dao.ProductMapper;
 import com.chennian.storytelling.service.InventoryService;
+import com.chennian.storytelling.service.inventory.Stock;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
@@ -102,6 +103,9 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         Integer previous = baseMapper.previousResult(number, body, operatorId);
         if (previous == null) throw new ServiceException("业务编号已用于其他操作");
         if (previous > 0) return previous;
+        if (action == Action.TRANSFER && baseMapper.approved(lines.getFirst(), operatorId) == null) {
+            throw new ServiceException("调拨请先提交审批");
+        }
 
         // Lock parent rows in a stable order, even when a destination stock row does not exist yet.
         Map<Long, Product> locked = new HashMap<>();
@@ -124,6 +128,11 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
             if (action == Action.TRANSFER) {
                 record(action, line, product, line.targetWarehouseId(), quantity, operatorId, operatorName);
             }
+        }
+        for (Long productId : locked.keySet()) {
+            checkWrite(baseMapper.advanceRevision(productId));
+            checkWrite(baseMapper.appendEvent(productId, number));
+            checkWrite(baseMapper.enqueue(productId));
         }
         checkWrite(baseMapper.finish(number, lines.size()));
         return lines.size();
@@ -171,11 +180,11 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
             stock.setCreateBy(operatorName);
         }
         int before = stock.getQuantity();
-        long next = delta == null ? line.quantity() : (long) before + delta;
-        if (next < stock.getLockedQuantity()) throw new ServiceException("可用库存不足");
-        if (next > Integer.MAX_VALUE) throw new ServiceException("库存数量超出上限");
-        int available = (int) next - stock.getLockedQuantity();
-        stock.setQuantity((int) next);
+        Stock result = new Stock(before, stock.getLockedQuantity())
+                .apply(delta == null ? new Stock.Count(line.quantity()) : new Stock.Delta(delta));
+        int next = result.quantity();
+        int available = result.available();
+        stock.setQuantity(next);
         stock.setAvailableQuantity(available);
         stock.setStatus(available <= product.getMinStock() ? "1" : available >= product.getMaxStock() ? "2" : "0");
         stock.setUnit(product.getUnit());
@@ -192,8 +201,9 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         log.setDocumentNumber(line.businessNo());
         log.setOperationType(action.code);
         log.setBeforeQuantity(before);
-        log.setAfterQuantity((int) next);
-        log.setChangeQuantity((int) next - before);
+        log.setAfterQuantity(next);
+        log.setLockedAfter(result.locked());
+        log.setChangeQuantity(next - before);
         log.setReason(line.reason());
         log.setOperatorId(operatorId);
         log.setOperatorName(operatorName);

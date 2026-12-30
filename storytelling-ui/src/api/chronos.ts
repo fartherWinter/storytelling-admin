@@ -1,0 +1,30 @@
+import request from '@/utils/request'
+
+export type Warehouse = { id:number; warehouseCode:string; warehouseName:string }
+export const stockActions:Record<number,string> = {1:'入库',2:'出库',3:'调拨',4:'盘点',7:'调整'}
+export type Product = { productId:number; productCode:string; productName:string; unit?:string }
+export type Day = { sourceDemand:number; targetDemand:number; sourceIn:number; targetIn:number }
+export type Leg = {
+  revision:number; businessNo:string; at:string; action:number; warehouseId:number; warehouseName:string
+  before:number; delta:number; after:number; operator:string; reason:string
+}
+export type Frame = { revision:number; legs:Leg[]; balances:Record<number,number> }
+export type Result = { quantity:number; shortage:number; points:{ day:number; source:number; target:number; shortage:number }[] }
+export type Branch = { id:string; result:Result }
+export type Actual = {
+  date:string; partial:boolean; source:number; target:number; sourceGap:number; targetGap:number; movements:Leg[]
+}
+export type Input = { productId:number; revision:number; assumptions:{ sourceId:number; targetId:number; days:Day[] } }
+export type Comparison = { id:string; input:Input; latest:number; branches:Branch[] }
+export type Draft = { businessNo:string; productId:number; warehouseId:number; targetWarehouseId:number; revision:number; quantity:number; reason:string; branchId?:string }
+export type Plan = { id:string; state:string; productName:string; source:string; target:string; createdAt:string; request:Draft }
+export type Approval = { id:string; applicant:string; state:string; plan:Plan; reviewer?:string; comment?:string }
+export const labels:Record<string,string> = { DRAFT:'草稿', SUBMITTED:'待同步', PENDING:'待审批', REJECTED:'已驳回', APPROVED:'待执行', EXECUTED:'已执行', STALE:'已失效' }
+export const reviewUrl = '/workflow/transfer-approvals'
+export const planUrl = '/erp/transfer-plans'
+export async function get<T>(url:string, params?:object):Promise<T> {
+  return (await request.get(url, { params })).data
+}
+export async function post<T>(url:string, data:object = {}):Promise<T> {
+  return (await request.post(url, data)).data
+}

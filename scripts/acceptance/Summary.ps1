@@ -4,7 +4,7 @@ function Write-RunState {
     $script:Run.updated = [DateTime]::Now.ToString('o')
     $json = $script:Run | ConvertTo-Json -Depth 12
     foreach ($file in $files) {
-        $json | Set-Content "$file.tmp"
+        $json | Set-Content -Path "$file.tmp" -Encoding UTF8
         [IO.File]::Move("$file.tmp", $file, $true)
     }
 }
@@ -40,8 +40,8 @@ function Write-AcceptanceReport {
     $missed = @($script:Run.modules | Where-Object { $_ -notin $stages.name })
     $script:Run.success = (!$failed.Count -and !$missed.Count -and !$script:Run.fatal)
     Write-RunState
-    $script:Run | ConvertTo-Json -Depth 12 | Set-Content "$script:ReportDir/results.json"
-    ConvertTo-Json -InputObject @($stages | Where-Object { $_.name -in $script:TestModules -and $_.name -ne 'Browser' }) -Depth 6 | Set-Content "$script:ReportDir/api-results.json"
+    $script:Run | ConvertTo-Json -Depth 12 | Set-Content -Path "$script:ReportDir/results.json" -Encoding UTF8
+    ConvertTo-Json -InputObject @($stages | Where-Object { $_.name -in $script:TestModules -and $_.name -ne 'Browser' }) -Depth 6 | Set-Content -Path "$script:ReportDir/api-results.json" -Encoding UTF8
     $count = ($stages | ForEach-Object { $_.checks.Count } | Measure-Object -Sum).Sum
     $verdict = if ($script:Run.success) { 'PASS' } else { 'FAIL' }
     $title = "Storytelling · $verdict · $($script:Run.id)"
@@ -52,12 +52,14 @@ function Write-AcceptanceReport {
     foreach ($s in $failed) { $issues += "- $($s.name): $($s.error)" }
     foreach ($name in $missed) { $issues += "- $name : 未运行" }
     if ($script:Run.success) { $issues += '本次所选范围已通过。外部付费接口不实调。' }
-    $issues | Set-Content "$script:ReportDir/remaining-issues.md"
+    $issues | Set-Content -Path "$script:ReportDir/remaining-issues.md" -Encoding UTF8
     @("# $title",'', $description, '', '| Stage | Status | Seconds | Checks | Error |','|---|---|---:|---:|---|',
-        $(foreach ($s in $rows) { "| $($s.Stage) | $($s.Status) | $($s.Seconds) | $($s.Checks) | $($s.Error) |" }), '', $issues) | Set-Content "$script:ReportDir/summary.md"
+        $(foreach ($s in $rows) { "| $($s.Stage) | $($s.Status) | $($s.Seconds) | $($s.Checks) | $($s.Error) |" }), '', $issues) | Set-Content -Path "$script:ReportDir/summary.md" -Encoding UTF8
     $css = '<meta charset="utf-8"><style>body{font:16px system-ui;color:#182c43;margin:5%}table{border-collapse:collapse;width:100%}th,td{text-align:left;border-bottom:1px solid #ced8e2;padding:10px}th{background:#edf5fa}p{color:#43607c}</style>'
-    $rows | ConvertTo-Html -Head $css -PreContent "<h1>$title</h1><p>$description</p>" -PostContent '<a href="results.json">Detailed checks</a> · <a href="remaining-issues.md">Remaining issues</a>' | Set-Content "$script:ReportDir/summary.html"
-    $xml = [Xml.XmlWriter]::Create("$script:ReportDir/junit.xml")
+    $rows | ConvertTo-Html -Head $css -PreContent "<h1>$title</h1><p>$description</p>" -PostContent '<a href="results.json">Detailed checks</a> · <a href="remaining-issues.md">Remaining issues</a>' | Set-Content -Path "$script:ReportDir/summary.html" -Encoding UTF8
+    $settings = [Xml.XmlWriterSettings]::new()
+    $settings.Encoding = [Text.UTF8Encoding]::new($false)
+    $xml = [Xml.XmlWriter]::Create("$script:ReportDir/junit.xml", $settings)
     try {
         $xml.WriteStartElement('testsuite')
         $xml.WriteAttributeString('name','acceptance')

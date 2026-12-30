@@ -2,8 +2,23 @@
   <section class="report-workspace" v-loading="busy">
     <header>
       <h2>报表中心</h2>
+      <el-button @click="showActivity">近 30 天仓库动向</el-button>
       <el-button @click="refresh">刷新</el-button>
     </header>
+    <el-drawer v-model="activityVisible" title="近 30 天仓库动向" size="min(760px, 100%)">
+      <header>
+        <p class="hint">按每日入账汇总，包含仓间调拨。{{ pending ? `还有 ${pending} 笔单据待同步` : '当期单据已同步' }}</p>
+        <el-button @click="showActivity">更新动向</el-button>
+      </header>
+      <el-table :data="activity" empty-text="暂无仓库动向">
+        <el-table-column prop="day" label="日期" width="120"/>
+        <el-table-column prop="warehouse" label="仓库"/>
+        <el-table-column prop="incoming" label="增加"/>
+        <el-table-column prop="outgoing" label="减少"/>
+        <el-table-column prop="net" label="净变化"/>
+        <el-table-column prop="movements" label="笔数"/>
+      </el-table>
+    </el-drawer>
     <el-alert v-if="error" type="error" :title="error" :closable="false" />
     <el-card v-if="admin" shadow="never">
       <template #header>
@@ -64,7 +79,7 @@
           </el-input>
         </header>
       </template>
-      <el-table :data="records" row-key="id" empty-text="暂无报表记录">
+      <el-table :data="records" row-key="id" empty-text="暂无报表记录" data-testid="report-records">
         <el-table-column prop="reportName" label="报表名称" min-width="180" show-overflow-tooltip />
         <el-table-column prop="templateName" label="模板名称" min-width="145" show-overflow-tooltip />
         <el-table-column label="格式" width="90">
@@ -105,6 +120,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { can } from '@/utils/permission'
+import { get } from '@/api/chronos'
 import {
   listCenterTemplates, createTemplate, updateTemplate, deleteCenterTemplate,
   generateReport, listCenterReports, downloadReport
@@ -115,6 +131,16 @@ const formats = ['xlsx', 'csv', 'pdf']
 const admin = computed(() => can('*:*:*'))
 const visible = computed(() => can('report:center:view'))
 const templates = ref([])
+const activity = ref([]), activityVisible = ref(false), pending = ref(0)
+async function showActivity() {
+  await perform(async () => {
+    const path = '/report/api/inventory-activity'
+    const [rows, count] = await Promise.all([get(path), get(`${path}/pending`)])
+    activity.value = rows
+    pending.value = count
+    activityVisible.value = true
+  })
+}
 const templateId = ref(null)
 const selected = computed(() => templates.value.find(item => item.id === templateId.value))
 const records = ref([])

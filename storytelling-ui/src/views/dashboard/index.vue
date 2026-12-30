@@ -1,125 +1,44 @@
 <template>
-  <div class="dashboard-container">
-    <el-row :gutter="20">
-      <el-col :span="24">
-        <el-card class="welcome-card">
-          <template #header>
-            <div class="card-header">
-              <span>欢迎使用ERP系统</span>
-            </div>
-          </template>
-          <div class="welcome-content">
-            <h2>管理员工作流模块</h2>
-            <p>本模块提供以下功能：</p>
-            <el-divider></el-divider>
-            <el-row :gutter="20">
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
-                <el-card shadow="hover" class="feature-card">
-                  <template #header>
-                    <div class="feature-header">
-                      <el-icon><Document /></el-icon>
-                      <span>流程部署</span>
-                    </div>
-                  </template>
-                  <div class="feature-content">
-                    支持上传BPMN流程定义文件，部署管理员创建审批流程
-                  </div>
-                </el-card>
-              </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
-                <el-card shadow="hover" class="feature-card">
-                  <template #header>
-                    <div class="feature-header">
-                      <el-icon><Plus /></el-icon>
-                      <span>启动流程</span>
-                    </div>
-                  </template>
-                  <div class="feature-content">
-                    填写管理员信息，启动管理员创建审批流程
-                  </div>
-                </el-card>
-              </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
-                <el-card shadow="hover" class="feature-card">
-                  <template #header>
-                    <div class="feature-header">
-                      <el-icon><List /></el-icon>
-                      <span>任务管理</span>
-                    </div>
-                  </template>
-                  <div class="feature-content">
-                    查看待办任务列表，进行审批或拒绝操作
-                  </div>
-                </el-card>
-              </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
-                <el-card shadow="hover" class="feature-card">
-                  <template #header>
-                    <div class="feature-header">
-                      <el-icon><PictureRounded /></el-icon>
-                      <span>流程图</span>
-                    </div>
-                  </template>
-                  <div class="feature-content">
-                    查看流程实例的流程图，直观了解流程执行情况
-                  </div>
-                </el-card>
-              </el-col>
-            </el-row>
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
-  </div>
+  <section class="chronos">
+    <header class="ch-heading"><div><small>STORYTELLING</small><h2>我的工作台</h2></div></header>
+    <article v-if="can('workflow:transfer:review')" class="ch-panel">
+      <div class="ch-row">
+        <strong>待我复核的调拨 · {{ waiting ?? '—' }}</strong>
+        <el-button type="primary" @click="$router.push('/workflow/transfers')">查看任务</el-button>
+      </div>
+    </article>
+    <article class="ch-panel">
+      <h3>业务入口</h3>
+      <div class="ch-row" v-for="entry in entries" :key="entry.path">
+        <strong>{{ entry.title }}</strong>
+        <el-button @click="$router.push(entry.path)">进入</el-button>
+      </div>
+      <p v-if="!entries.length">请从左侧菜单选择业务。</p>
+    </article>
+  </section>
 </template>
-
 <script setup>
-import { Document, Plus, List, PictureRounded } from '@element-plus/icons-vue'
+import { computed, ref, onActivated } from 'vue'
+import { can } from '@/utils/permission'
+import { get, reviewUrl } from '@/api/chronos'
+import '../chronos/workspace.css'
+const waiting = ref()
+onActivated(async () => {
+  if (!can('workflow:transfer:review')) return
+  try {
+    const inbox = await get(`${reviewUrl}/inbox`)
+    waiting.value = inbox.filter(row => row.state === 'PENDING').length
+  } catch { waiting.value = undefined }
+})
+const entries = computed(()=>[
+  { path:'/erp/chronos', title:'经营时间机', permission:'erp:inventory:list' },
+  { path:'/erp/customer', title:'客户管理', permission:'erp:customer:list' },
+  { path:'/erp/product', title:'商品管理', permission:'erp:product:list' },
+  { path:'/erp/supplier', title:'供应商管理', permission:'erp:supplier:list' },
+  { path:'/workflow/admin', title:'流程审批', permission:'workflow:approval:use' },
+  { path:'/system/users', title:'用户管理', permission:'system:user:list' },
+  { path:'/system/roles', title:'角色管理', permission:'system:role:list' },
+  { path:'/report/center', title:'报表中心', permission:'report:center:view' },
+  { path:'/conference/create', title:'会议', permission:'conference:room:view' }
+].filter(entry=>can(entry.permission)))
 </script>
-
-<style scoped>
-.dashboard-container {
-  padding: 20px;
-}
-
-.welcome-card {
-  margin-bottom: 20px;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.welcome-content {
-  padding: 10px 0;
-}
-
-.feature-card {
-  height: 100%;
-  margin-bottom: 20px;
-  transition: all 0.3s;
-}
-
-.feature-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
-}
-
-.feature-header {
-  display: flex;
-  align-items: center;
-}
-
-.feature-header .el-icon {
-  margin-right: 8px;
-  font-size: 18px;
-}
-
-.feature-content {
-  color: #606266;
-  font-size: 14px;
-  line-height: 1.5;
-}
-</style>

@@ -46,3 +46,4 @@ build/
 
 ### Local development runtime and credentials ###
 .local/
+graphify-out/cache/

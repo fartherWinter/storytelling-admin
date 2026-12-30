@@ -8,6 +8,11 @@ const service = axios.create({
   timeout: 10000, // 请求超时时间
 })
 
+function failureMessage(response, message) {
+  const id = response.headers['x-request-id']
+  return id ? `${message}（请求编号 ${id}）` : message
+}
+
 // 请求拦截器
 service.interceptors.request.use(
   config => {
@@ -41,7 +46,7 @@ service.interceptors.response.use(
     // 如果返回的状态码不是200，说明接口有问题，需要提示
     if (String(res.code) !== '200') {
       ElMessage({
-        message: res.msg || '系统错误',
+        message: failureMessage(response, res.msg || res.message || '系统错误'),
         type: 'error',
         duration: 5 * 1000
       })
@@ -63,13 +68,13 @@ service.interceptors.response.use(
           location.hash = '#/login'
         }).catch(() => {})
       }
-      return Promise.reject(new Error(res.msg || '系统错误'))
+      return Promise.reject(new Error(res.msg || res.message || '系统错误'))
     } else {
       return res
     }
   },
   error => {
-    console.error('请求错误:', error)
+    console.error('请求错误:', error.response?.status || error.code)
     // 处理sa-token特定错误
     if (error.response) {
       const status = error.response.status
@@ -86,7 +91,7 @@ service.interceptors.response.use(
         }).catch(() => {})
       } else {
         ElMessage({
-          message: error.message || '请求失败',
+          message: failureMessage(error.response, error.response.data?.message || error.response.data?.msg || error.message || '请求失败'),
           type: 'error',
           duration: 5 * 1000
         })

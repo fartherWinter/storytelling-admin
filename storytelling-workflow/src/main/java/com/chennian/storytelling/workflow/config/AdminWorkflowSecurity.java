@@ -50,6 +50,9 @@ public class AdminWorkflowSecurity {
                         .requestMatchers(HttpMethod.POST, "/workflow/approval/deploy", "/workflow/approval/*/suspend",
                                 "/workflow/approval/*/resume").hasAuthority("workflow:admin")
                         .requestMatchers("/workflow/approval/**").hasAuthority("workflow:approval:use")
+                        .requestMatchers("/workflow/transfer-approvals/inbox","/workflow/transfer-approvals/*/decision")
+                            .hasAuthority("workflow:transfer:review")
+                        .requestMatchers("/workflow/transfer-approvals/**").hasAuthority("erp:inventory:transfer")
                         // Legacy engine management includes unrestricted deployment and process variables.
                         .requestMatchers("/workflow/**").hasAuthority("workflow:admin")
                         .anyRequest().denyAll())
@@ -107,6 +110,8 @@ public class AdminWorkflowSecurity {
             if ("1".equals(userId) || permissions.contains("*:*:*")) {
                 permissions.add("workflow:admin");
                 permissions.add("workflow:approval:use");
+                permissions.add("erp:inventory:transfer");
+                permissions.add("workflow:transfer:review");
             }
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(userId, null,

@@ -1,7 +1,6 @@
 package com.chennian.storytelling.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.service.IService;
 import com.chennian.storytelling.bean.dto.InventoryMovement;
 import com.chennian.storytelling.bean.dto.InventoryMovement.Action;
 import com.chennian.storytelling.bean.model.Inventory;
@@ -12,7 +11,7 @@ import com.chennian.storytelling.common.utils.PageParam;
 import java.util.List;
 import java.util.Map;
 
-public interface InventoryService extends IService<Inventory> {
+public interface InventoryService {
     IPage<Inventory> findByPage(PageParam<Inventory> page, Inventory inventory);
     Inventory selectInventoryById(Long inventoryId);
     List<Inventory> selectWarningInventory();

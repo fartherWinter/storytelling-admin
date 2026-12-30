@@ -8,11 +8,23 @@ param(
     [ValidateSet('Run','Start','Test','Stop','Status')][string]$Mode='Run'
 )
 $ErrorActionPreference = 'Stop'
+$selection = @($Module -split ',' | ForEach-Object { $_.Trim() })
 $script:TestModules = 'Smoke','Gateway','Authentication','Conference','ERP','Inventory','Workflow','Mall','Report','Browser'
+foreach ($extra in 'Recovery','Ledger','Experiments') {
+    if ($extra -in $selection) { $script:TestModules += $extra }
+}
+$evidenceFiles = @{
+    Inventory='inventory-concurrency.json'
+    Mall='demand-orders.json','demand-incomplete.json'
+    Browser='browser-results.json','demand-sample.json'
+    Recovery='recovery.json','recovery-concurrency.json'
+    Ledger='ledger.json','ledger-1000.json','ledger-10000.json','ledger-100000.json',
+        'ledger-browser-1000.json','ledger-browser-10000.json','ledger-browser-100000.json'
+    Experiments='thread-experiment.json','demand-experiment.json','demand-audit.json'
+}
 foreach ($lib in 'Environment','Infrastructure','Database','Services','Build','Api','Summary','Gateway') {
     . (Join-Path $PSScriptRoot "acceptance/$lib.ps1")
 }
-$selection = @($Module -split ',' | ForEach-Object { $_.Trim() })
 foreach ($test in $selection) {
     if ($test -ne 'All' -and $test -notin $script:TestModules) { throw "Unknown module $test. Use All or $($script:TestModules -join ', ')." }
 }
@@ -39,7 +51,7 @@ try {
         return
     }
     $record = "$script:LocalDirectory/progress.json"
-    if (Test-Path $record) { $previous = Get-Content $record -Raw | ConvertFrom-Json -AsHashtable }
+    if (Test-Path $record) { $previous = Get-Content -Path $record -Encoding UTF8 -Raw | ConvertFrom-Json -AsHashtable }
     $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,6)
     $script:Run = [ordered]@{id=$runId;mode=$Mode;modules=$selected;started=[datetime]::Now.ToString('o');stages=[ordered]@{};success=$false;fatal='';stamp=''}
     $snapshot = "$script:LocalDirectory/runs/$runId"
@@ -76,10 +88,11 @@ try {
                 foreach ($test in $selected) {
                     if ($previous.stages[$test].status -eq 'PASS') { $script:Run.stages[$test] = $previous.stages[$test] }
                 }
-                foreach ($file in 'inventory-concurrency.json','browser-results.json') {
-                    if ($file -like 'inventory-*' -and !$script:Run.stages.Inventory) { continue }
-                    if ($file -like 'browser-*' -and !$script:Run.stages.Browser) { continue }
-                    if (Test-Path "$old/reports/$file") { Copy-Item -LiteralPath "$old/reports/$file" -Destination $script:ReportDir }
+                foreach ($test in $evidenceFiles.Keys) {
+                    if (!$script:Run.stages[$test]) { continue }
+                    foreach ($file in $evidenceFiles[$test]) {
+                        if (Test-Path "$old/reports/$file") { Copy-Item -LiteralPath "$old/reports/$file" -Destination $script:ReportDir }
+                    }
                 }
                 if ($script:Run.stages.Browser) { Get-ChildItem "$old/screenshots" -Filter '*.png' | Copy-Item -Destination $script:ScreenDir }
             }
@@ -101,7 +114,12 @@ try {
                 Write-Host "Reusing passed $test from $($previous.id)"
                 continue
             }
-            if ($test -ne 'Gateway') { . (Join-Path $PSScriptRoot "acceptance/$test.ps1") }
+            if ($test -in 'Recovery','Ledger','Experiments') { . (Join-Path $PSScriptRoot 'acceptance/Inventory.ps1') }
+            if ($test -in 'Ledger','Experiments') {
+                . (Join-Path $PSScriptRoot 'acceptance/Browser.ps1')
+                . (Join-Path $PSScriptRoot 'acceptance/Ledger.ps1')
+            }
+            if ($test -notin 'Gateway','Recovery','Ledger') { . (Join-Path $PSScriptRoot "acceptance/$test.ps1") }
             Invoke-Stage $test {
                 if ($test -eq 'Smoke') { Invoke-SmokeChecks }
                 elseif ($test -eq 'Browser') {
@@ -124,8 +142,10 @@ try {
     } finally {
         Write-AcceptanceReport
         $latest = "$script:LocalDirectory/reports"
-        foreach ($file in 'maven-tests.json','inventory-concurrency.json','browser-results.json','migration-status.json','service-status.json','toolchain.json') {
-            if (!(Test-Path "$script:ReportDir/$file")) { 'null' | Set-Content "$latest/$file" }
+        $published = @('maven-tests.json','migration-status.json','service-status.json','toolchain.json')
+        foreach ($test in $evidenceFiles.Keys) { $published += $evidenceFiles[$test] }
+        foreach ($file in $published) {
+            if (!(Test-Path "$script:ReportDir/$file")) { 'null' | Set-Content -Path "$latest/$file" -Encoding UTF8 }
         }
         Get-ChildItem $script:ReportDir -File | Copy-Item -Destination $latest -Force
         $logDir = [IO.Directory]::CreateDirectory("$snapshot/logs")
@@ -135,7 +155,7 @@ try {
 } finally {
     [Console]::OutputEncoding = $originalEncoding
     if ($script:RunLock) { $script:RunLock.Dispose() }
-    foreach ($var in (Get-ChildItem Env: | Where-Object Name -match '^(SPRING_|STORYTELLING_|REDIS_|RABBITMQ_|SERVER_|DB_URL$|ADMIN_|SYSTEM_PORT$|API_PORT$|WORKFLOW_PORT$|REPORT_|VITE_|SA_TOKEN_|APP_SECURITY_|COMPOSE_PROJECT_NAME$|MAVEN_OPTS$)')) {
+    foreach ($var in (Get-ChildItem Env: | Where-Object Name -match '^(SPRING_|STORYTELLING_|REDIS_|RABBITMQ_|SERVER_|DB_URL$|ADMIN_|SYSTEM_PORT$|API_PORT$|WORKFLOW_PORT$|REPORT_|VITE_|SA_TOKEN_|APP_SECURITY_|COMPOSE_PROJECT_NAME$|MAVEN_OPTS$|GOTOOLCHAIN$|PYTHONUTF8$)')) {
         if ($originalEnv.Contains($var.Name)) { [Environment]::SetEnvironmentVariable($var.Name,$originalEnv[$var.Name],'Process') }
         else { Remove-Item -LiteralPath "Env:$($var.Name)" }
     }

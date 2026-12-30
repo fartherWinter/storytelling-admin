@@ -46,6 +46,9 @@ class InventoryPostingTest {
         when(stocks.previousResult(eq("business-1"), anyString(), eq(42L))).thenReturn(0);
         when(stocks.updateById(any(Inventory.class))).thenReturn(1);
         when(stocks.finish("business-1", 1)).thenReturn(1);
+        when(stocks.advanceRevision(5L)).thenReturn(1);
+        when(stocks.appendEvent(5L, "business-1")).thenReturn(1);
+        when(stocks.enqueue(5L)).thenReturn(1);
         when(logs.insert(any(InventoryLog.class))).thenReturn(1);
     }
 

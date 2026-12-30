@@ -1,6 +1,10 @@
-# Storytelling 企业级管理系统
+# Storytelling 2.0 · Chronos
+
+从[经营时间机](docs/CHRONOS.md)开始：沿库存单据回放历史，比较未来七天的补货方案，把选中的方案发给另一人审核，执行后按天复盘。联调环境提供 `CHRONOS-01` 演示商品。
 
 先看[项目导览](project_introduction.md)和[服务边界](docs/ARCHITECTURE.md)。下方产品说明涉及的范围大于本地验收范围，当前可复现的业务以[验收说明](docs/ACCEPTANCE.md)为准。
+
+在[复盘中查单据](docs/CHRONOS.md#从差额查到单据)，按仓库核对每日差额。也可以[导入七日需求](docs/CHRONOS.md#导入七日需求)，修改上周实付件数，比较到货延迟和需求增长的影响。见[阶段验收记录](docs/ROADMAP.md)与[长账本、报表恢复和线程实验](docs/EXPERIMENTS.md)。
 
 ## Windows + Docker 一键验收
 
@@ -29,7 +33,7 @@ Storytelling 是一个基于 Spring Boot 和微服务架构的企业级管理系
 ### 技术栈
 
 **后端技术栈：**
-- **框架**: Spring Boot 3.2.12, Spring Cloud Alibaba
+- **框架**: Java 21、Spring Boot 3.3.13、Spring Cloud 2023.0.6、Spring Cloud Alibaba
 - **数据库**: MySQL 8.0, MongoDB
 - **分库分表**: Apache ShardingSphere 5.4.1
 - **缓存**: Redis (Redisson)
@@ -45,7 +49,7 @@ Storytelling 是一个基于 Spring Boot 和微服务架构的企业级管理系
 - **支付**: 微信支付、支付宝
 
 **前端技术栈：**
-- **框架**: Vue 3
+- **框架**: Vue 3、TypeScript（经营时间机）、Web Worker
 - **构建工具**: Vite
 - **UI组件库**: Element Plus
 - **状态管理**: Pinia
@@ -189,7 +193,7 @@ storytelling/
 
 ## 运行条件
 
-一键验收需要 Windows、PowerShell 7.4+、JDK 17+、Maven、Node.js 20+、npm 和 Docker Desktop（Linux 容器模式）。首次运行需要下载构建依赖、浏览器与容器镜像。脚本使用 [dev/database](dev/database) 的版本化迁移；无需手动导入旧数据库脚本或启动 Nacos。原直连启动方式见 [dev/README.md](dev/README.md)。
+一键验收需要 Windows、PowerShell 7.4+、JDK 21+、Maven、Node.js 20+、npm 和 Docker Desktop（Linux 容器模式）。首次运行需要下载构建依赖、浏览器与容器镜像。脚本使用 [dev/database](dev/database) 的版本化迁移；无需手动导入旧数据库脚本或启动 Nacos。原直连启动方式见 [dev/README.md](dev/README.md)。
 
 ## 🔧 配置管理
 

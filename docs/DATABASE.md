@@ -17,12 +17,12 @@
 ## 初始化与升级
 
 1. [Infrastructure.ps1](../scripts/acceptance/Infrastructure.ps1) 等待容器健康，并在验收 MySQL 内创建、授权 `storytelling_workflow`。业务库使用 `utf8mb4`，脚本通过 Compose 容器里的 MySQL 客户端执行 SQL。
-2. [Update-DevDatabase](../scripts/DevEnvironment.ps1) 将 [dev/database](../dev/database) 中的 `V*.sql` 按文件名排序。验收执行所有版本，演示只执行 V001、V002 和 V004。当前仅 `V007__*` 进入工作流库，其余进入主库。增加工作流版本时，必须同时调整该路由并验证在正确的库建表。
+2. [Update-DevDatabase](../scripts/DevEnvironment.ps1) 将 [dev/database](../dev/database) 中的 `V*.sql` 按文件名排序。验收执行所有版本，直连演示只执行 V001、V002 和 V004。`V007__*`、`V014__*` 进入工作流库，其余进入主库。增加工作流版本时，必须同时调整该路由并验证在正确的库建表。
 3. 两个库各有一份 `dev_schema_version(version, checksum, applied_at)`。`version` 是完整文件名，`checksum` 是原文件字节的 SHA-256。内容一致则跳过，已应用文件变动会停止迁移。把结构变更写在新的补零编号文件中，例如 `V013__example.sql`，不要修改旧版或覆盖校验值。
 4. 单个脚本执行完成后才登记版本。MySQL DDL 可能已提交，失败时先检查具体报错、对象和版本记录，修正尚未登记的迁移后再运行。重复执行的建表和种子语句应允许对象已存在。启动工作流应用时，Flowable 在独立库维护自己的引擎表；这些表不逐个登记进脚本版本表。
 5. [Database.ps1](../scripts/acceptance/Database.ps1) 在验收库补齐角色账号和两位测试买家，导出 `.local/acceptance/reports/migration-status.json`。管理员固定为 `sys_user.user_id=1`，现有管理员不会因重跑而重置密码。`buyerA`、`buyerB` 属于 `mall_user`，通过验收专用的本地短信投递流程登录。
 
-检查是否漏迁时，分别在两个库执行以下只读查询，或直接查看迁移报告。按当前版本，主库应包含 V001–V006、V008–V012，工作流库只包含 V007。
+检查是否漏迁时，分别在两个库执行以下只读查询，或直接查看迁移报告。主库应包含 V001–V006、V008–V013、V015，工作流库包含 V007 和 V014。
 
 ```sql
 SELECT DATABASE() AS db, version, checksum, applied_at
@@ -45,6 +45,9 @@ FROM dev_schema_version ORDER BY version;
 | V010 | `report_template` 存报表模板，`report_record` 存状态、路径、大小、下载计数和失败原因。二进制文件位于 `REPORT_STORAGE_PATH`，验收默认为 `.local/acceptance/files`，备份时需同时保留文件。 |
 | V011 | 业务菜单、操作节点、`operator`、`keeper`、`approver`、`reader` 四个角色及授权关系。 |
 | V012 | 拆分会议查看和创建权限，补齐系统操作及会议管理权限。业务员可以查看、加入会议，不能凭借菜单入口创建会议。 |
+| V013 | `erp_inventory_event` 关联商品版本与原始流水；`erp_simulation`、`erp_simulation_branch`、`erp_transfer_plan` 保存模拟和调拨申请。`domain_event_outbox` 记录待投递事件，`report_inventory_fact` 按商品、版本、仓库唯一。初始条件为无存量库存，未回填旧流水。 |
+| V014 | **工作流库**：`wf_transfer_approval` 关联唯一计划、审批快照、流程实例及审核结论。 |
+| V015 | 固定场景起始日 `start_on`，已有场景按创建日期初始化。 |
 
 ## 业务一致性
 
@@ -61,6 +64,14 @@ WHERE quantity <> available_quantity + locked_quantity
 
 SELECT document_number, product_id, warehouse_id FROM erp_inventory_log
 WHERE before_quantity + change_quantity <> after_quantity;
+
+-- 等待消息消费完成后，对照真实入账与报表投影。
+SELECT e.product_id, e.revision, l.warehouse_id
+FROM erp_inventory_event e
+JOIN erp_inventory_log l ON l.document_number=e.business_no AND l.product_id=e.product_id
+LEFT JOIN report_inventory_fact f ON f.product_id=e.product_id
+    AND f.warehouse_id=l.warehouse_id AND f.revision=e.revision
+WHERE f.revision IS NULL OR f.quantity<>l.after_quantity OR f.delta<>l.change_quantity;
 
 SELECT product_id FROM mall_product_sku
 GROUP BY product_id

@@ -2,15 +2,16 @@
   <div class="app-wrapper">
     <!-- 侧边栏 -->
     <div class="sidebar-container" :class="{ 'is-collapse': isCollapse }">
-      <div class="logo-container">
-        <h1 class="logo-title">ERP系统</h1>
-      </div>
+      <router-link class="logo-container" to="/dashboard/index" aria-label="我的工作台">
+        <span class="brand" aria-hidden="true">C</span>
+        <h1 v-if="!isCollapse" class="logo-title">Chronos</h1>
+      </router-link>
       <el-scrollbar>
         <el-menu
           :default-active="activeMenu"
-          background-color="#304156"
-          text-color="#bfcbd9"
-          active-text-color="#409EFF"
+          background-color="#122c43"
+          text-color="#c5d6e4"
+          active-text-color="#74e1ce"
           :collapse="isCollapse"
           :unique-opened="false"
           :collapse-transition="false"
@@ -46,8 +47,7 @@
             </div>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item>个人中心</el-dropdown-item>
-                <el-dropdown-item divided @click="logout">退出登录</el-dropdown-item>
+                <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -62,7 +62,7 @@
 
 <script setup>
 import {setPermissions} from '@/utils/permission'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { removeToken } from '@/utils/auth'
 import { ElMessageBox, ElMessage } from 'element-plus'
@@ -79,6 +79,7 @@ const router = useRouter()
 // 侧边栏折叠状态
 const smallScreen = window.matchMedia('(max-width: 600px)')
 const isCollapse = ref(smallScreen.matches)
+watch(() => route.path, () => { if (smallScreen.matches) isCollapse.value = true })
 const adaptMenu = event => { isCollapse.value = event.matches }
 smallScreen.addEventListener('change', adaptMenu)
 onUnmounted(() => smallScreen.removeEventListener('change', adaptMenu))
@@ -176,7 +177,7 @@ onMounted(() => {
   width: 210px;
   flex-shrink: 0;
   height: 100%;
-  background-color: #304156;
+  background-color: #122c43;
   transition: width 0.28s;
   overflow: hidden;
 }
@@ -186,19 +187,20 @@ onMounted(() => {
 }
 
 .logo-container {
+  text-decoration: none;
   height: 60px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #2b3649;
+  background-color: #0d2438;
+  gap: 10px;
   padding: 0 16px;
 }
 
-.logo-img {
-  width: 32px;
-  height: 32px;
-  margin-right: 12px;
-}
+.brand { font:700 21px/29px Georgia,serif; text-align:center; color:#91f5da; width:32px; height:32px; border:2px solid #53c2b0; border-radius:50% }
+.sidebar-container :deep(.el-menu) { border-right:0 }
+.sidebar-container :deep(.el-menu-item.is-active) { background:#1b4555; box-shadow:inset 3px 0 #69d9c2 }
+.sidebar-container :deep(.el-scrollbar) { height:calc(100% - 60px) }
 
 .logo-title {
   color: #fff;
@@ -210,6 +212,7 @@ onMounted(() => {
 
 .main-container {
   flex: 1;
+  background:#f3f6f9;
   min-width: 0;
   display: flex;
   flex-direction: column;

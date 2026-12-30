@@ -25,7 +25,8 @@ public class ManagedApprovalGuard implements WebMvcConfigurer, HandlerIntercepto
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(this).addPathPatterns("/workflow/**").excludePathPatterns("/workflow/approval/**");
+        registry.addInterceptor(this).addPathPatterns("/workflow/**")
+                .excludePathPatterns("/workflow/approval/**", "/workflow/transfer-approvals/**");
     }
 
     @Override
@@ -36,6 +37,7 @@ public class ManagedApprovalGuard implements WebMvcConfigurer, HandlerIntercepto
         String instance = vars.get("processInstanceId");
         String form = vars.get("formId");
         if ("twoLevelApproval".equals(request.getParameter("processDefinitionKey"))
+                || "inventoryTransfer".equals(request.getParameter("processDefinitionKey"))
                 || "twoLevelForm".equals(vars.get("templateId"))
                 || "twoLevelApproval".equals(vars.get("formDefinitionId"))
                 || (instance != null && managed(instance))
@@ -54,7 +56,8 @@ public class ManagedApprovalGuard implements WebMvcConfigurer, HandlerIntercepto
     }
 
     private boolean managed(String instanceId) {
-        return jdbc.queryForObject("select count(*) from wf_approval where instance_id=?", Long.class, instanceId) > 0;
+        return jdbc.queryForObject("select count(*) from wf_approval where instance_id=?", Long.class, instanceId) > 0
+                || jdbc.queryForObject("select count(*) from wf_transfer_approval where instance_id=?", Long.class, instanceId) > 0;
     }
 
     private void checkTask(HttpServletRequest request, String id) {

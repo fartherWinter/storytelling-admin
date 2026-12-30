@@ -13,7 +13,7 @@ function Initialize-Acceptance([int]$Offset=0,[switch]$ReadOnly,[switch]$Explici
     }
     $path = Join-Path $script:LocalDirectory 'environment.json'
     if (Test-Path $path) {
-        $previous = Get-Content $path -Raw | ConvertFrom-Json
+        $previous = Get-Content -Path $path -Encoding UTF8 -Raw | ConvertFrom-Json
         if (!$ExplicitOffset -and !$Offset) { $Offset = $previous.Offset }
         if ($Offset -ne $previous.Offset -and (Test-Path "$script:LocalDirectory/processes.json")) { throw 'Stop the current stack before changing port offset.' }
     }
@@ -25,7 +25,7 @@ function Initialize-Acceptance([int]$Offset=0,[switch]$ReadOnly,[switch]$Explici
     if (!$ReadOnly) { @{Offset=$Offset;Ports=$script:PortMap} | ConvertTo-Json | Set-Content -Encoding utf8 $path }
     $env:COMPOSE_PROJECT_NAME = 'storytelling-acceptance'
     if ($ReadOnly) {
-        $creds = Get-Content "$script:LocalDirectory/credentials.json" -Raw | ConvertFrom-Json
+        $creds = Get-Content -Path "$script:LocalDirectory/credentials.json" -Encoding UTF8 -Raw | ConvertFrom-Json
         foreach ($var in 'DB','DB_ROOT','RABBITMQ','REDIS','MONGODB') {
             $key = switch ($var) { 'DB' {'DatabasePassword'} 'DB_ROOT' {'DatabaseRootPassword'} default {"${var}Password"} }
             [Environment]::SetEnvironmentVariable("STORYTELLING_${var}_PASSWORD",$creds.$key,'Process')

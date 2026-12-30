@@ -3,6 +3,8 @@ package com.chennian.storytelling.workflow.service;
 import com.chennian.storytelling.workflow.exception.WorkflowException.PermissionException;
 import com.chennian.storytelling.workflow.exception.WorkflowException.ResourceNotFoundException;
 import com.chennian.storytelling.workflow.service.impl.ApprovalService;
+import com.chennian.storytelling.workflow.service.impl.TransferApproval;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.chennian.storytelling.workflow.service.impl.ApprovalService.Assignment;
 import com.chennian.storytelling.workflow.service.impl.ApprovalService.Decision;
 import com.chennian.storytelling.workflow.service.impl.ApprovalService.Submission;
@@ -34,11 +36,32 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // Flowable creates H2-specific IDENTITY columns before the MySQL migration is applied.
 @Sql(statements = "SET MODE MySQL")
 @Sql("file:../dev/database/V007__workflow.sql")
+@Sql("file:../dev/database/V014__workflow_transfers.sql")
 class ApprovalIntegrationTest {
+    @Autowired TransferApproval transfers;
     @Autowired ApprovalService approvals;
     @Autowired WorkflowService workflow;
     @Autowired WorkflowFormService forms;
     @Autowired MockMvc mvc;
+
+    @Test
+    void transferRequiresAnIndependentReviewerAndOnlyOneDecision() {
+        String id = java.util.UUID.randomUUID().toString();
+        var plan = new ObjectMapper().createObjectNode().put("id", id).put("ownerId", 1)
+                .put("state", "SUBMITTED").put("quantity", 30);
+        var submitted = transfers.submit(id, "1", plan);
+        assertEquals(submitted.instanceId(), transfers.submit(id, "1", plan).instanceId());
+        assertTrue(transfers.inbox("1").stream().noneMatch(row -> row.id().equals(id)));
+        assertThrows(PermissionException.class, () -> transfers.decide(id, "1", true, null));
+        assertThrows(PermissionException.class, () -> transfers.status(id, "3"));
+        assertEquals("APPROVED", transfers.decide(id, "2", true, null).state());
+        assertThrows(IllegalArgumentException.class, () -> transfers.decide(id, "3", false, "拒绝"));
+        assertEquals("2", transfers.status(id, "1").reviewer());
+        String next = java.util.UUID.randomUUID().toString();
+        transfers.submit(next, "1", plan.put("id", next));
+        assertThrows(IllegalArgumentException.class, () -> transfers.decide(next, "2", false, ""));
+        assertEquals("REJECTED", transfers.decide(next, "2", false, "库存变更").state());
+    }
 
     @Test
     void anonymousAndUnprivilegedRequestsDoNotReachEngine() throws Exception {

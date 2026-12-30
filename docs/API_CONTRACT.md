@@ -57,11 +57,29 @@ System 下列接口也均为 POST。用户和角色查询分别需要 `system:us
 | POST 路径 | JSON 示例 | 权限 / 数量语义 |
 |---|---|---|
 | `/erp/product/stock/42` | `{"businessNo":"p42-in","warehouseId":1,"quantity":100,"type":"in"}` | `adjust`；`in` 增加，`out` 扣减，商品 ID 取路径。 |
-| `/erp/inventory/transfer` | `{"businessNo":"p42-move","productId":42,"warehouseId":1,"targetWarehouseId":2,"quantity":30}` | `transfer`；源仓和目标仓不同，一笔业务两条流水。 |
+| `/erp/transfer-plans` | `{"businessNo":"p42-move","productId":42,"revision":2,"warehouseId":1,"targetWarehouseId":2,"quantity":30,"reason":"门店补货"}` | `transfer`；仅创建草稿。可传 `branchId`，需与本人推演分支一致。旧 `/erp/inventory/transfer` 拒绝直调。 |
 | `/erp/inventory/stocktake` | `[{"businessNo":"p42-count","productId":42,"warehouseId":1,"quantity":48}]` | `stocktake`；按盘点后的绝对数量入账，单批 1–50 行，同一业务编号，不可重复商品和仓库组合。 |
 | `/erp/inventory/adjust` | `{"businessNo":"p42-adjust","productId":42,"warehouseId":1,"quantity":50}` | `adjust`；设置绝对数量。 |
 
 示例 ID 需换成实际值。所有权限前缀为 `erp:inventory:`。`businessNo` 区分大小写，匹配 `[A-Za-z0-9._:-]{1,80}`；可选 `reason` 最多 200 字。相同操作人、操作及行内容（含顺序）重放同一编号不会重复记账。数量为整数，出入库和调拨必须大于零，盘点和调整可为零，余额不得低于锁定量。业务失败整笔回滚。`operationType` 依次为入库 `1`、出库 `2`、调拨 `3`、盘点 `4`、调整 `7`。
+
+## 经营时间机
+
+回放、推演需要 `erp:inventory:list`，调拨草稿、提交、查询本人、执行需要 `erp:inventory:transfer`，复核需要 `workflow:transfer:review`。日期时间按本地验收数据库日历解释。
+
+| 请求 | 契约 |
+|---|---|
+| `GET /erp/inventory/timeline?productId=42` | 可选 `warehouseId`、`from`（含）、`to`（不含），时间传 ISO 本地日期时间。调拨两条流水共享同一 `revision`，按仓筛选仍返回整单。 |
+| `GET /erp/inventory/replay?productId=42&revision=2` | 省略版本取最新。`0` 代表期初；返回 `revision`、`latest` 和以仓库 ID 为键的 `positions`。 |
+| `POST /erp/simulations` | `{productId, revision, assumptions:{sourceId,targetId,days}}`，`days` 必须是七个 `{sourceIn,targetIn,sourceDemand,targetDemand}` 非负整数对象。返回场景 ID 和不调拨基准分支。 |
+| `GET /erp/simulations?productId=42`、`GET /erp/simulations/{id}/compare` | 本人最近 50 个场景；详情按总缺货升序、调拨量升序返回分支。 |
+| `POST /erp/simulations/{id}/branches` | `{"quantity":30}`；同场景同数量复用分支。模拟不会提交库存单据。 |
+| `GET /erp/simulations/{id}/branches/{branchId}/review` | 至多七天，返回两仓实际数量、实际减预测的差额、相关流水；`partial=true` 表示当天尚未结束。 |
+| `GET /erp/transfer-plans`、`GET /erp/transfer-plans/{id}` | 本人最近 100 个申请和单笔详情。 |
+| `POST /erp/transfer-plans/{id}/submit` | 冻结并发起专用 Flowable 审核；失败后以原 ID 重试。Workflow 从 Admin 取得冻结快照。 |
+| `GET /workflow/transfer-approvals/mine`、`GET /workflow/transfer-approvals/inbox` | 前者为本人提交的审批状态，后者为其他人待审申请和本人审核记录。 |
+| `POST /workflow/transfer-approvals/{id}/decision` | `{"approved":true,"comment":"同意"}`；驳回必填意见，最多 500 字。管理员也不能自审。 |
+| `POST /erp/transfer-plans/{id}/execute` | 仅原申请人可执行。通过后版本仍匹配才入账，重试返回 `EXECUTED`；版本变化返回 `STALE`，需重新推演、申请。 |
 
 ## 会议与 WebSocket
 
@@ -105,6 +123,8 @@ HTTP 前缀为 `/conference/rooms`。会议权限前缀为 `conference:room:`。
 | `GET /formats`、`POST /reports/generate?templateId=…&reportName=…&reportFormat=xlsx` | 验收支持 `xlsx, csv, pdf`。生成的 JSON 体为筛选条件，返回报表记录，下载使用该记录的 `id`。 |
 | `GET /reports`、`GET /reports/{id}` | 列表可按 `reportName, templateId, status` 筛选；状态 `0` 生成中、`1` 完成、`2` 失败，生成失败可查看 `errorMsg`。 |
 | `GET /reports/{id}/download` | 完成且文件存在、未过期时返回二进制，文件名见 `Content-Disposition`。成功下载后 `downloadCount` 增加。 |
+| `GET /inventory-activity` | 近 30 个自然日按仓汇总的增加、减少、净变化和流水数。数据来自异步投影，调拨在两仓各计一条。 |
+| `GET /inventory-activity/pending` | 同一窗口内仍有仓库流水尚未同步的商品事件数。调拨缺一侧也计为待同步。 |
 
 `dataSourceType` 仅支持 `customer`、`product`、`inventory`。筛选条件支持 `from`、`to`（按创建日期，含结束日）、`status`，仅库存允许 `warehouseId`。例如 `{"status":1}` 筛选正常客户。未知的非空筛选字段会导致生成失败。模板使用固定的业务查询，数据来自 ERP。
 
@@ -117,6 +137,9 @@ HTTP 前缀为 `/conference/rooms`。会议权限前缀为 `conference:room:`。
 | 请求（相对 `/mall`） | 契约 |
 |---|---|
 | `GET /category/top`、`GET /category/home` | 列出启用且展示的分类。 |
+| `POST /orders`、`GET /orders` | 买家提交 `{"orderNo":"demo-001","skuId":1,"quantity":2}`，服务端定价并扣减可售库存。重试使用相同订单号、SKU 和数量。查询仅列出本人最近 100 单。 |
+| `POST /orders/{id}/cancel`、`POST /orders/{id}/simulate-payment` | 仅本人待支付订单（0）可取消（4）或模拟支付（1）。取消归还库存。 |
+| `POST /orders/{id}/ship`、`POST /orders/{id}/receive` | 管理员为已支付订单发货（2），买家本人确认收货（3），随后可评价。重复请求目标状态返回当前单。 |
 | `POST /product/page`、`POST /product/search`、`POST /product/category/{id}` | JSON 分页 `{current,size}`。前两者支持查询参数 `keyword`（商品编码或名称）、`categoryId`。 |
 | `GET /product/{id}`、`POST /product` | 查看商品；创建传 `productCode, productName, categoryId, salePrice` 等，返回新商品 ID。 |
 | `GET /product-sku/product/{productId}`、`GET /product-sku/{id}` | 列表只返回启用项，默认项在前；停用项详情限管理员。 |
@@ -133,4 +156,4 @@ HTTP 前缀为 `/conference/rooms`。会议权限前缀为 `conference:room:`。
 | `GET /product-review/{id}`、`POST /product-review/product/{productId}` | 买家可查本人或已通过的评价。按商品分页只展示已通过的评价。 |
 | `POST` / `DELETE /product-review/{id}/like` | 对通过审核的评价点赞、取消，返回更新后的总数；同一买家重复调用幂等。 |
 
-订单和明细由 [Mall.ps1](../scripts/acceptance/Mall.ps1) 创建测试样本。此次契约覆盖商品、SKU、收藏和评价，未包含下单、支付、发货。服务已运行时可执行 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module Mall` 或 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Inventory'` 单独复查。
+[Mall.ps1](../scripts/acceptance/Mall.ps1) 经上述接口下单和履约。仅模拟支付，不连接真实支付或物流服务。服务已运行时可执行 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module Mall` 或 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Inventory'` 单独复查。

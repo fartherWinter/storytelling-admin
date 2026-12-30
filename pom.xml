@@ -25,9 +25,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <maven.compiler.plugin.version>3.8.1</maven.compiler.plugin.version>
-        <spring-boot.version>3.2.12</spring-boot.version>
-        <spring.version>6.1.15</spring.version>
-        <java.version>17</java.version>
+        <spring-boot.version>3.3.13</spring-boot.version>
+        <java.version>21</java.version>
         <guava.version>31.1-jre</guava.version>
         <hutool.version>5.7.22</hutool.version>
         <jsoup.version>1.15.3</jsoup.version>
@@ -53,8 +52,7 @@
         <bboss.version>6.8.7</bboss.version>
         <xxl-job.version>2.3.1</xxl-job.version>
         <bitwalker.version>1.21</bitwalker.version>
-        <spring-cloud-commons.version>4.1.4</spring-cloud-commons.version>
-        <spring-cloud.version>2023.0.4</spring-cloud.version>
+        <spring-cloud.version>2023.0.6</spring-cloud.version>
         <spring-cloud-alibaba.version>2023.0.3.2</spring-cloud-alibaba.version>
         <httpclient.version>3.1</httpclient.version>
         <okhttp.verson>3.10.0</okhttp.verson>
@@ -99,11 +97,6 @@
                 <version>${spring-boot.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>org.springframework</groupId>
-                <artifactId>spring-web</artifactId>
-                <version>${spring.version}</version> <!-- Spring Boot 3.2.3 对应的版本 -->
             </dependency>
             <!--            &lt;!&ndash; Alibaba Nacos 配置 &ndash;&gt;-->
             <!--            <dependency>-->
@@ -318,11 +311,6 @@
             <!--                <artifactId>xxl-job-core</artifactId>-->
             <!--                <version>${xxl-job.version}</version>-->
             <!--            </dependency>-->
-            <dependency>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-commons</artifactId>
-                <version>${spring-cloud-commons.version}</version>
-            </dependency>
             <dependency>
                 <groupId>commons-httpclient</groupId>
                 <artifactId>commons-httpclient</artifactId>

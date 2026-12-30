@@ -6,12 +6,13 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 
 // Run through scripts/acceptance/Browser.ps1. No auth state, traces or passwords are written to disk.
-const { runId, baseURL, compose, reportDir, screenDir, users, only } = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, ''))
+const { runId, baseURL, compose, reportDir, screenDir, users, only, ledger } = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, ''))
 if (new URL(baseURL).hostname !== '127.0.0.1' || process.env.COMPOSE_PROJECT_NAME !== 'storytelling-acceptance') {
   throw new Error('Browser checks require the isolated local acceptance environment')
 }
 const viewports = [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]
 const pages = [
+  ['dashboard', 'dashboard/index', '.chronos h2'],
   ['users', 'system/users', '.users .el-table'],
   ['roles', 'system/roles', '.roles .el-table'],
   ['conference', 'conference/create', '.meeting-hub'],
@@ -19,12 +20,14 @@ const pages = [
   ['supplier', 'erp/supplier', '[data-testid=supplier-table]'],
   ['product', 'erp/product', '[data-testid=product-table]'],
   ['inventory', 'erp/inventory', '[data-testid=stock-table]'],
+  ['chronos', 'erp/chronos', '[data-testid=chronos]'],
+  ['transfers', 'workflow/transfers', '.inbox h2'],
   ['workflow', 'workflow/admin', '.approval-desk h2'],
-  ['report', 'report/center', '.report-workspace .el-table']
+  ['report', 'report/center', '[data-testid=report-records]']
 ]
 const results = { runId, baseURL, viewports, checks: [], screenshots: [], errors: [], warnings: [], passed: false }
 const selected = name => !only.length || only.includes(name)
-const output = join(reportDir, 'browser-results.json')
+const output = join(reportDir, ledger ? `ledger-browser-${ledger.size}.json` : 'browser-results.json')
 await Promise.all([mkdir(reportDir, { recursive: true }), mkdir(screenDir, { recursive: true })])
 const browser = await chromium.launch({
   channel: process.env.PLAYWRIGHT_CHANNEL || (existsSync(chromium.executablePath()) ? 'chromium' : 'chrome'),
@@ -111,7 +114,7 @@ async function restricted() {
     ['operator', 'erp/customer', '[data-testid=customer-totals]'],
     ['keeper', 'erp/inventory', '[data-testid=stock-table]'],
     ['approver', 'workflow/admin', '.approval-desk h2'],
-    ['reader', 'report/center', '.report-workspace .el-table']
+    ['reader', 'report/center', '[data-testid=report-records]']
   ]) {
     const page = accounts.get(name) || await login(name)
     await page.goto(`/#/${allowed}`)
@@ -142,7 +145,13 @@ async function layouts(page) {
 
 let phase = 'login'
 try {
-  const page = await login('admin')
+  const page = await login(ledger ? 'keeper' : 'admin')
+  if (ledger) {
+    phase = 'ledger'
+    const { checkLedger } = await import('./ledger.mjs')
+    await checkLedger(page, ledger, reportDir)
+    record(`Ledger V${ledger.size} balances and worker memory`)
+  }
   for (const name of ['system', 'conference', 'erp', 'workflow', 'report', 'roles', 'layouts']) {
     if (!selected(name)) continue
     phase = name
@@ -152,6 +161,7 @@ try {
       const scenario = await import(`./${name}.mjs`)
       const run = scenario[`check${name[0].toUpperCase()}${name.slice(1)}`]
       if (name === 'conference') await run(page, runId, await login('operator'), capture)
+      else if (name === 'erp') await run(page, runId, await login('approver'), capture, viewports, reportDir)
       else await run(page, runId)
       await capture(page, `after-${name}`)
     }

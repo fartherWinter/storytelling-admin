@@ -24,5 +24,5 @@ ON DUPLICATE KEY UPDATE id=id;
             [ordered]@{database=$db;version=$v;checksum=$hash;applied=$time}
         }
     }
-    $migrations | ConvertTo-Json -AsArray | Set-Content "$script:ReportDir/migration-status.json"
+    $migrations | ConvertTo-Json -AsArray | Set-Content -Path "$script:ReportDir/migration-status.json" -Encoding UTF8
 }

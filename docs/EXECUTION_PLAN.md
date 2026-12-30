@@ -1,4 +1,24 @@
-# 连续修复与验收计划
+# Storytelling 2.0 开发与验收计划
+
+产品主线见[经营时间机](CHRONOS.md)。每个阶段以可执行的行为为交付条件：
+
+| 阶段 | 实现 | 验收依据 |
+|---|---|---|
+| P0 工程基线 | Java 21、Windows 一键构建、TypeScript 增量检查 | Maven `clean verify`、`npm run build` |
+| P1 库存决策 | 事件版本、历史回放、七日推演、调拨审核与确认执行 | `ForecastTest`、`Inventory`、`Workflow` |
+| P2 管理端 | 按权限进入业务页，回放图、分支比较、收件箱、移动导航 | `Browser` 真实双会话与三种视口 |
+| P3 复盘 | 库存 Outbox、RabbitMQ、报表投影与预测差额 | `Inventory` 重投验证、`Report`、`Browser` |
+| P4 商城 | 单 SKU 下单、取消归还、模拟支付、发货、收货、评价 | `Mall` 使用两个买家和管理员 |
+| P5 服务工程 | Spring Boot 3.3.13、Cloud 2023.0.6、共享契约、运行观测 | 六应用实际启动与 `Gateway` |
+| P6 实验 | 同一版本、同一负载比较平台线程与虚拟线程 | 手动选 `Experiments`，保存每轮原始测量 |
+| P7 可解释复盘 | 分仓展示每日差额、按操作汇总净变动、展开原始单据 | `Inventory` 三账号调拨、`Browser` 键盘展开、切换分支与三种视口 |
+| P8 订单需求 | 本地按 SKU、支付日导出匿名件数，核对仓库后人工修订 | `Mall` 支付去重、排除取消和当日、库存不变；`Browser` 导入、修改与恢复 |
+| P9 压力试算 | 正常、目标仓延迟两天、需求增长 20%，复用 Java 七日推演 | `Browser` 比较调 20 和不调拨、首次缺货日、周外到货、保留原输入 |
+| P10 滚动回测 | 八周序列、四个互不重叠的验证周；只用各周之前的实付记录 | `DemandStudyTest` 时间隔离、未知与零；`Browser` 核对误差、偏差和模拟库存 |
+| P11 规模与恢复 | 稀疏快照、停机追平、交换线程顺序 | `Ledger` 三级账本，`Recovery` 55 个事件、56 条明细，`Experiments` 固定 V1000 |
+| P12 可选实验 | Python 独立核算各周，Go 对照同一只读回放负载 | `Experiments` 核对 Java、记录逐轮吞吐和 P95 |
+
+详见[阶段记录](ROADMAP.md)和[实验结果](EXPERIMENTS.md)。日常 `All` 验证业务路径；三个耗时实验显式选择，支持与 `All` 合并执行。
 
 **入口**：`pwsh -NoProfile -File ./scripts/Run-All.ps1`。从本机新环境或上次保留的验收数据开始；阶段间不要求人工确认。前置条件和启动参数见[验收手册](ACCEPTANCE.md)。
 

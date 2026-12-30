@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
+    "strict": true, "skipLibCheck": true, "allowJs": true, "noEmit": true,
+    "paths": { "@/*": ["./src/*"] }, "types": ["vite/client"]
+  },
+  "include": ["src/**/*.ts", "src/views/erp/Chronos.vue", "src/views/chronos/*.vue", "src/views/workflow/TransferInbox.vue"]
+}

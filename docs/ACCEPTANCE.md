@@ -6,7 +6,7 @@
 pwsh -NoProfile -File ./scripts/Run-All.ps1
 ```
 
-**环境**：Windows，PowerShell 7.4+，JDK 17+（含 `javac`），Maven，Node.js 20+，npm，Docker Desktop 的 Linux 容器及 Compose。请给 6 个 Java 进程、前端、浏览器、Docker 和 Maven 留出内存。首次运行需要可访问依赖源、Chromium 和镜像仓库；已缓存时可传 `-Offline`。PDF 默认使用 `C:/Windows/Fonts/msyh.ttc,0`，可通过 `REPORT_PDF_FONT` 指定本机中文字体。未安装 Chromium 时可指定 `PLAYWRIGHT_CHANNEL=chrome` 并使用已安装的 Chrome。
+**环境**：Windows，PowerShell 7.4+，JDK 21+（含 `javac`），Maven，Node.js 20+，npm，Docker Desktop 的 Linux 容器及 Compose。请给 6 个 Java 进程、前端、浏览器、Docker 和 Maven 留出内存。首次运行需要可访问依赖源、Chromium 和镜像仓库；已缓存时可传 `-Offline`。PDF 默认使用 `C:/Windows/Fonts/msyh.ttc,0`，可通过 `REPORT_PDF_FONT` 指定本机中文字体。未安装 Chromium 时可指定 `PLAYWRIGHT_CHANNEL=chrome` 并使用已安装的 Chrome。
 
 **浏览器入口**：[管理端登录](http://127.0.0.1:13000/#/login)。后台账号为 `admin`，首次启动随机生成的密码见 `.local/acceptance/credentials.json` 中的 `AdminPassword`。按网页图片填写验证码。该文件包含数据库等凭据，勿上传或删除。脚本不会在重跑时重置已经修改的账号密码。
 
@@ -18,7 +18,7 @@ pwsh -NoProfile -File ./scripts/Run-All.ps1
 | `approver` | `ApproverPassword` | 审批申请、与本人相关的任务、历史和流程图 |
 | `reader` | `ReaderPassword` | 只读报表；本人没有生成记录时列表为空 |
 
-体验库存时先新增一个商品，再入库到 A 仓、调拨到 B 仓，查看历史流水。体验审批时可用两个浏览器会话分别登录管理员和审批员。两位商城买家走[本地短信投递与 API](API_CONTRACT.md)，不从后台表单登录。会议的自动化测试使用浏览器虚拟采集设备，真人体验需授予浏览器麦克风与摄像头权限。
+用两个独立浏览器会话体验[经营时间机](CHRONOS.md)：`keeper` 或 `admin` 选择演示商品推演并提审，`approver` 在「调拨审核」通过，原申请人确认执行。两位商城买家走[本地短信投递与 API](API_CONTRACT.md)，不从后台表单登录。会议的自动化测试使用浏览器虚拟采集设备，真人体验需授予浏览器麦克风与摄像头权限。
 
 ## 常用命令
 
@@ -31,6 +31,10 @@ pwsh -NoProfile -File ./scripts/Run-All.ps1 -Resume
 pwsh -NoProfile -File ./scripts/Start-All.ps1
 # 在当前环境复查指定模块，省去构建/起栈
 pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Inventory'
+# 手动选做：暂停并恢复 Report、隔离账本、线程与离线对照
+pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'Recovery,Ledger,Experiments'
+# 一次构建，业务和实验使用同一运行编号
+pwsh -NoProfile -File ./scripts/Run-All.ps1 -Offline -Module 'All,Recovery,Ledger,Experiments'
 # 查看进程和容器；可在运行中使用
 pwsh -NoProfile -File ./scripts/Get-Status.ps1
 # 停止本套应用以及专属容器，保留数据库、导出文件、报告和凭据
@@ -38,6 +42,8 @@ pwsh -NoProfile -File ./scripts/Stop-All.ps1
 ```
 
 `Run-All` 和 `Test-All` 默认 `-Module All`，可选 `Smoke,Gateway,Authentication,Conference,ERP,Inventory,Workflow,Mall,Report,Browser`。传多个名称时用一个逗号分隔的字符串。`Workflow` 会重启专属工作流进程验证恢复，`Smoke` 会注销自己的管理员会话；请等脚本结束再进行手工操作。
+
+`Recovery`、`Ledger`、`Experiments` 要显式选择。仅 `Experiments` 需要本机 Python 和 Go（本次用 Python 3.12、Go 1.26），均只用标准库，期间会分别重启验收 Admin。`Mall` 和 `Browser` 调用本地 Java 回测类，首次使用请先构建。一起执行时 `Browser` 会直接导入 `Mall` 生成的实付快照。详见[实验记录](EXPERIMENTS.md)。
 
 `-PortOffset 100` 将全部端口加 100。首次配置后的入口从 `.local/acceptance/environment.json` 读取偏移。切换前执行 `Stop-All`，然后用 `Run-All -PortOffset 0` 恢复默认。验收只操作 `storytelling-acceptance`，不停止其它端口占用者，不删除持久卷。开发模式另见 [dev](../dev/README.md)。
 
@@ -54,6 +60,10 @@ pwsh -NoProfile -File ./scripts/Stop-All.ps1
 | `reports/toolchain.json`、`maven-tests.json` | 运行所用版本、各有测试的 Maven 模块统计 |
 | `reports/migration-status.json`、`service-status.json` | 版本校验和及应用、容器就绪情况 |
 | `reports/inventory-concurrency.json`、`browser-results.json` | 并发统计、浏览器操作、截图名、错误与告警 |
+| `runs/<运行 ID>/reports/demand-*.json` | 商城实付与不完整映射、浏览器样例、可选 Python 逐周复核 |
+| `runs/<运行 ID>/reports/ledger.json` | 三级账本回放耗时、传输量、浏览器实测、Worker 堆和核对的版本 |
+| `runs/<运行 ID>/reports/recovery.json` | 停机积压数量、启动和追平耗时、重投后的投影核对 |
+| `runs/<运行 ID>/reports/thread-experiment.json` | 可选线程实验；按模式与客户端保存每轮吞吐、P95、工作集与 MySQL 连接数 |
 | `reports/remaining-issues.md` | 未完成及失败项目，按运行范围解读 |
 | `runs/<运行 ID>/reports`、`screenshots`、`logs` | 单次运行独立证据；`logs/` 下还有服务正在写入的日志 |
 | `downloads`、`files` | 验收下载样本与报表服务文件；文件名使用独立标识 |

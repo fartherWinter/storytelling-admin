@@ -131,11 +131,10 @@ public class InventoryController {
      */
     @SaCheckPermission("erp:inventory:transfer")
     @PostMapping("/transfer")
-    @Operation(summary = "库存调拨")
+    @Operation(summary = "旧调拨入口已停用，使用调拨申请")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.UPDATE, operatorType = OperatorType.MANAGE, description = "库存调拨")
     public ServerResponseEntity<Integer> transfer(@RequestBody InventoryMovement inventory) {
-        return ServerResponseEntity.success(inventoryService.post(Action.TRANSFER, List.of(inventory),
-                SecurityUtils.getUserId(), SecurityUtils.getUserName()));
+        throw new com.chennian.storytelling.common.exception.ServiceException("请通过调拨申请提交审批，通过后确认执行");
     }
 
     /**

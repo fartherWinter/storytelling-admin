@@ -66,6 +66,7 @@ public class InventoryLog implements Serializable {
      * 操作后库存数量
      */
     private Integer afterQuantity;
+    private Integer lockedAfter;
 
     /**
      * 变更数量（正数为增加，负数为减少）

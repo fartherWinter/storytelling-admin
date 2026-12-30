@@ -58,6 +58,31 @@ public interface InventoryMapper extends BaseMapper<Inventory> {
 
     @Select("SELECT * FROM erp_inventory WHERE product_id = #{product} AND warehouse_id = #{warehouse} FOR UPDATE")
     Inventory lockStock(@Param("product") Long productId, @Param("warehouse") Long warehouseId);
+
+    @Select("SELECT inventory_revision FROM erp_product WHERE product_id=#{id} FOR UPDATE")
+    long lockedRevision(long id);
+
+    @Update("UPDATE erp_product SET inventory_revision=inventory_revision+1 WHERE product_id=#{id}")
+    int advanceRevision(long id);
+
+    @Insert("""
+            INSERT INTO erp_inventory_event(product_id,revision,business_no)
+            SELECT product_id,inventory_revision,#{number} FROM erp_product WHERE product_id=#{product}
+            """)
+    int appendEvent(@Param("product") long product, @Param("number") String number);
+
+    @Insert("""
+            INSERT INTO domain_event_outbox(product_id,revision)
+            SELECT product_id,inventory_revision FROM erp_product WHERE product_id=#{id}
+            """)
+    int enqueue(long id);
+
+    @Select("""
+            SELECT id FROM erp_transfer_plan WHERE business_no=#{line.businessNo} AND owner_id=#{actor}
+            AND state='EXECUTING' AND product_id=#{line.productId} AND source_id=#{line.warehouseId}
+            AND target_id=#{line.targetWarehouseId} AND quantity=#{line.quantity} FOR UPDATE
+            """)
+    String approved(@Param("line") com.chennian.storytelling.bean.dto.InventoryMovement line, @Param("actor") long actor);
     
     /**
      * 更新产品库存数量（带乐观锁）

@@ -318,19 +318,6 @@ export function getInventoryWarningList() {
 }
 
 /**
- * 库存调拨
- * @param {Object} data 调拨信息
- * @returns {Promise}
- */
-export function transferInventory(data) {
-  return request({
-    url: '/erp/inventory/transfer',
-    method: 'post',
-    data
-  })
-}
-
-/**
  * 获取库存统计报表
  * @param {Object} params 查询参数
  * @returns {Promise}

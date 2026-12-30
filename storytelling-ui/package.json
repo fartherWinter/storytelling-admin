@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -26,6 +27,8 @@
     "@vitejs/plugin-vue": "^4.2.3",
     "playwright": "1.64.1",
     "sass": "^1.64.1",
-    "vite": "^4.4.7"
+    "typescript": "5.8.3",
+    "vite": "^4.4.7",
+    "vue-tsc": "2.2.12"
   }
 }

@@ -1,0 +1,49 @@
+.chronos {
+  color:#152d45; font-size:14px; line-height:1.6; margin:0 auto; max-width:1460px;
+  font-variant-numeric:tabular-nums; --el-color-primary:#09776f;
+}
+.chronos * { box-sizing:border-box }
+.chronos h2,.chronos h3,.chronos p { margin:0 }
+.chronos h2 { font-size:28px; letter-spacing:-.5px }
+.chronos h3 { font-size:17px }
+.chronos small,.ch-muted { color:#596f83; font-size:13px; overflow-wrap:anywhere }
+.chronos header>div>small:first-child { color:#11766d; font-weight:600; letter-spacing:1px }
+.ch-heading,.ch-row,.ch-action,.ch-slider { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+.ch-heading,.ch-row { justify-content:space-between }
+.ch-heading { margin-bottom:18px }
+.ch-action .el-button { margin:0 }
+.ch-stats,.ch-panel { background:white; border:1px solid #dce6ed; border-radius:14px; margin-bottom:18px }
+.ch-stats { display:grid; grid-template-columns:repeat(4,1fr); padding:20px 0; color:#53667a }
+.ch-stats div { padding:0 24px; border-right:1px solid #e7edf1 }
+.ch-stats div:last-child { border:0 }
+.ch-stats strong { display:block; font-size:clamp(20px,2vw,30px); font-weight:600; color:#142f46; overflow-wrap:anywhere }
+.chronos .ch-risk { color:#a34b12 }
+.chronos .ch-green { color:#057163 }
+.ch-badge { color:#016e61; background:#d9f3eb; padding:4px 12px; border-radius:15px; font-weight:600 }
+.ch-historical { color:#975100; background:#fff0ce }
+.ch-tabs { display:flex; gap:22px; border-bottom:1px solid #dbe5ec; margin-bottom:20px }
+.ch-tabs button { border:0; background:none; font:inherit; padding:10px 3px; color:#53667a; cursor:pointer }
+.ch-tabs button[aria-pressed=true] { border-bottom:3px solid #09776f; color:#006c61; font-weight:600 }
+.ch-panel { padding:24px; min-width:0; overflow-wrap:anywhere }
+.ch-panel p { margin:10px 0 }
+.ch-panel .ch-subhead { margin-top:22px }
+.ch-row { border-top:1px solid #e8edf1; padding:15px 0 }
+.ch-panel h3 + .ch-row { margin-top:16px }
+.ch-split { display:grid; grid-template-columns:minmax(360px, .82fr) minmax(0,1.18fr); gap:16px }
+.ch-history { grid-template-columns:minmax(0,1.8fr) minmax(250px,1fr) }
+.ch-slider { flex-wrap:nowrap; margin:15px 0 }
+.ch-slider button { font-size:21px; background:white; border:1px solid #dce6ed; border-radius:6px; width:32px; cursor:pointer }
+.ch-slider input { flex:1; min-width:60px; accent-color:#09776f }
+.chronos fieldset { border:0; padding:0; margin:0; min-width:0 }
+.ch-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.ch-select,.ch-inputs input { appearance:auto; color:#163550; padding:7px; background:#f8fafc; border:1px solid #d5e0e8; border-radius:6px; width:100%; min-width:0 }
+.ch-heading .ch-select { max-width:178px }
+.ch-panel fieldset label { display:block; min-width:0; margin-bottom:14px }
+.ch-table { border-collapse:collapse; width:100%; font-size:13px; margin-bottom:16px; text-align:center }
+.ch-table th { color:#52677a; font-weight:500; background:#f5f8fa }
+.ch-table th,.ch-table td { padding:9px 3px; border-bottom:1px solid #e6edf3 }
+.ch-inputs { table-layout:fixed }
+.ch-inputs td,.ch-inputs th { padding:3px }
+.ch-best,.ch-best small { color:#056c60; background:#e4f7f0; font-weight:600 }
+@media(max-width:1080px){.ch-split{grid-template-columns:1fr;gap:0}.ch-stats{grid-template-columns:1fr 1fr;row-gap:16px}}
+@media(max-width:650px){.ch-stats div{padding:0 12px}.ch-panel{padding:14px}.chronos h2{font-size:23px}.ch-tabs{gap:12px}.ch-table{font-size:12px}}

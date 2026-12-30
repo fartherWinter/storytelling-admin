@@ -28,6 +28,31 @@ public class MallCoreController {
 
     public MallCoreController(MallCoreService store) { this.store = store; }
 
+    @GetMapping("/orders")
+    public ServerResponseEntity<?> orders() { return success(store.orders(MallIdentity.userId())); }
+
+    @PostMapping("/orders")
+    public ServerResponseEntity<?> order(@RequestBody MallCoreService.Purchase input) {
+        return success(store.place(MallIdentity.userId(), input));
+    }
+
+    @PostMapping("/orders/{id}/ship")
+    public ServerResponseEntity<?> ship(@PathVariable long id) {
+        MallIdentity.requireAdmin();
+        return success(store.transition(id, null, MallCoreService.Step.SHIP));
+    }
+
+    @PostMapping("/orders/{id}/{action:cancel|simulate-payment|receive}")
+    public ServerResponseEntity<?> change(@PathVariable long id, @PathVariable String action) {
+        var step = switch (action) {
+            case "cancel" -> MallCoreService.Step.CANCEL;
+            case "simulate-payment" -> MallCoreService.Step.PAY;
+            case "receive" -> MallCoreService.Step.RECEIVE;
+            default -> throw new ServiceException("不支持的订单操作");
+        };
+        return success(store.transition(id, MallIdentity.userId(), step));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ServerResponseEntity<Void> invalidData() {
         return ServerResponseEntity.showFailMsg("数据重复或不符合约束");

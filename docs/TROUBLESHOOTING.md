@@ -4,7 +4,10 @@
 
 | 现象 | 处理 |
 |---|---|
-| `Preflight` 找不到工具，或 Docker 非 Linux | 从 PowerShell 7.4+ 启动；检查 `javac -version`、`mvn -version`、`node --version`、`docker compose version`。使用 JDK 17+、Node 20+ 和 Docker Desktop Linux 容器。 |
+| 管理端请求失败 | 用提示中的请求编号（`X-Request-Id`）查 `.local/acceptance/logs/gateway.log`，确认路由、状态和耗时。 |
+| 申请显示「待同步」 | 确认 Workflow 就绪，在申请列表重试同一笔。若已显示「已失效」，说明原库存版本已经改变，需要重新推演。 |
+| 账本已变但仓库动向未更新 | 点「更新动向」，查看待同步数量。主库 `domain_event_outbox.published_at` 为空时查 Admin 与 RabbitMQ，已发送则查 Report 消费日志和[投影核对查询](DATABASE.md)。 |
+| `Preflight` 找不到工具，或 Docker 非 Linux | 从 PowerShell 7.4+ 启动；检查 `javac -version`、`mvn -version`、`node --version`、`docker compose version`。使用 JDK 21+、Node 20+ 和 Docker Desktop Linux 容器。 |
 | `run.lock` 被占用 | 另一次验收或启动正在执行。运行 `pwsh -NoProfile -File ./scripts/Get-Status.ps1` 查看当前状态。进程退出时锁会自动释放；不需要删锁文件。 |
 | 端口冲突 | 保留其它项目的监听进程。执行 `Stop-All.ps1` 后使用 `Run-All.ps1 -PortOffset 100` 整组迁移，地址见 `environment.json`。 |
 | `BackendBuild` 或 `FrontendBuild` 失败 | 检查 `maven.log`、模块 `target/surefire-reports`、`npm-ci.log`、`vite-build.log`、`playwright-install.log`。缺少缓存时去掉 `-Offline`。不要只重打单个依赖共享组件的模块；手工构建请在根目录使用 `-am`。 |

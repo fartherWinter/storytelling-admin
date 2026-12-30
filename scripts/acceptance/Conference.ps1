@@ -83,6 +83,7 @@ function Invoke-ConferenceChecks($Token) {
         $end = Invoke-Api -Path $room -Token $Token -Method DELETE
         $closed = $end.code -eq '200'
         Assert-Check ($closed -and (Read-ConferenceEvent $second 'room_updated').status -eq 'CLOSED') 'Host closes room and notifies guest'
+        Assert-Check ((Read-ConferenceEvent $first 'room_updated').status -eq 'CLOSED') 'Host also receives terminal status before socket closure'
         Assert-Check ((Invoke-Api -Path "$room/join" -Token $Token -Body @{}).HttpStatus -eq 409) 'Closed meeting rejects re-entry'
         $count = Invoke-DevSql "SELECT COUNT(*) FROM conference_room r JOIN conference_message m ON r.room_id=m.room_id WHERE r.room_id='$id' AND r.status='CLOSED' AND LENGTH(r.password_hash)=60;"
         Assert-Check ([int]$count -eq 2) 'Meeting, password hash, and both messages persisted'

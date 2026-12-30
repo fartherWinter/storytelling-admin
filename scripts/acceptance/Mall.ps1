@@ -44,7 +44,7 @@ AND r.like_count=(SELECT COUNT(*) FROM mall_product_review_like l WHERE l.review
     try {
         $category = [long](Mall GET 'category/top' $a.token).data[0].id
         Assert-Check ($category -gt 0) 'Mall active category'
-        $item = @{productName=$code;productCode=$code;categoryId=$category;salePrice=12.50}
+        $item = @{productName=$code;productCode=$code;categoryId=$category;salePrice=12.50;unit='件'}
         $product = [long](Mall POST 'product' $Token $item).data
         Assert-Check ($product -gt 0) 'Mall administrator creates product'
         $page = @{current=1;size=10}
@@ -103,15 +103,48 @@ AND r.like_count=(SELECT COUNT(*) FROM mall_product_review_like l WHERE l.review
         Assert-Check ($added.data -eq $true -and $removed.data -eq $false -and $repeated.data -eq $false -and $remaining.data -eq $true -and [int]$stored -eq 1) 'Mall removing A favorite twice leaves B favorite intact'
         Assert-Check ((Mall DELETE $favorite $b.token).data -eq $false) 'Mall B removes own favorite'
 
-        Invoke-DevSql @"
-START TRANSACTION;
-INSERT INTO mall_order (order_sn,user_id,status) VALUES ('$code-done',$userA,3),('$code-open',$userA,2);
-INSERT INTO mall_sub_order (order_id,product_id,product_sku_id,product_name)
-SELECT id,$product,$sku,'$code' FROM mall_order WHERE order_sn IN ('$code-done','$code-open');
-COMMIT;
-"@ | Out-Null
-        $done = [long](Invoke-DevSql "SELECT id FROM mall_order WHERE order_sn='$code-done';")
-        $open = [long](Invoke-DevSql "SELECT id FROM mall_order WHERE order_sn='$code-open';")
+        $buy = @{orderNo="$code-cancel";skuId=$sku;quantity=2}
+        $receipt = (Mall POST 'orders' $a.token $buy).data
+        $again = (Mall POST 'orders' $a.token $buy).data
+        $id = $receipt.id
+        Assert-Check ($id -gt 0 -and $again.id -eq $id -and $receipt.amount -eq 30.5 -and (Mall GET "product-sku/$sku" $a.token).data.stock -eq 10) 'Order reserves once and uses the server price'
+        Assert-Check ((Mall POST "orders/$id/ship" $Token).code -ne '200' -and (Mall POST "orders/$id/cancel" $b.token).code -ne '200') 'Unpaid shipment and foreign cancellation rejected'
+        $null = Mall POST "orders/$id/cancel" $a.token
+        Assert-Check ((Mall POST "orders/$id/cancel" $a.token).data.status -eq 4 -and (Mall GET "product-sku/$sku" $a.token).data.stock -eq 12) 'Cancellation releases reservation once'
+        foreach ($suffix in 'done','open') {
+            $buy.orderNo = "$code-$suffix"
+            $buy.quantity = if ($suffix -eq 'done') { 3 } else { 2 }
+            $id = (Mall POST 'orders' $a.token $buy).data.id
+            $paid = Mall POST "orders/$id/simulate-payment" $a.token
+            Assert-Check ((Mall POST "orders/$id/simulate-payment" $a.token).data.status -eq 1) "Repeated payment stays paid: $suffix"
+            $shipped = Mall POST "orders/$id/ship" $Token
+            Assert-Check ($paid.data.status -eq 1 -and $shipped.data.status -eq 2) "Local payment and shipping: $suffix"
+            if ($suffix -eq 'done') {
+                $done = $id
+                Assert-Check ((Mall POST "orders/$id/receive" $a.token).data.status -eq 3) 'Buyer confirms delivery'
+            } else { $open = $id }
+        }
+        # Move only this fixture's completed payment into the last complete week. The other payment is today.
+        $snapshot = Join-Path $script:ReportDir 'demand-orders.json'
+        $from = Invoke-DevSql @"
+UPDATE mall_product_sku SET create_time=CURRENT_DATE - INTERVAL 60 DAY WHERE id=$sku AND sku_code='$code-1';
+UPDATE mall_order SET create_time=CURRENT_DATE - INTERVAL 7 DAY WHERE order_sn IN ('$code-done','$code-cancel');
+UPDATE mall_order SET payment_time=CURRENT_DATE - INTERVAL 7 DAY WHERE id=$done AND order_sn='$code-done';
+SELECT CURRENT_DATE - INTERVAL 56 DAY;
+"@
+        $stateSql = "SELECT stock,inventory_revision FROM mall_product_sku,erp_product WHERE id=$sku AND product_code='CHRONOS-01';"
+        $before = Invoke-DevSql $stateSql
+        & pwsh -NoProfile -File "$script:ProjectRoot/scripts/Export-Demand.ps1" -SkuCode "$code-1" -EffectiveFrom $from -CompleteFrom $from -OutputPath $snapshot
+        if ($LASTEXITCODE) { throw 'Order snapshot failed' }
+        $data = Get-Content -Path $snapshot -Encoding UTF8 -Raw | ConvertFrom-Json
+        Assert-Check (($data.sales[49..55] -join ',') -eq '3,0,0,0,0,0,0' -and $data.scores.Count -eq 8) 'Weekly demand counts one paid line once; cancellation and today excluded'
+        $recent = Invoke-DevSql 'SELECT CURRENT_DATE - INTERVAL 6 DAY;'
+        $incomplete = "$script:ReportDir/demand-incomplete.json"
+        & pwsh -NoProfile -File "$script:ProjectRoot/scripts/Export-Demand.ps1" -SkuCode "$code-1" -EffectiveFrom $recent -CompleteFrom $from -OutputPath $incomplete
+        if ($LASTEXITCODE) { throw 'Incomplete order snapshot failed' }
+        $missing = Get-Content -Path $incomplete -Encoding UTF8 -Raw | ConvertFrom-Json
+        Assert-Check (($missing.sales[49..55] -join ',') -eq '-1,0,0,0,0,0,0' -and $missing.scores.Count -eq 0) 'Unmapped payment day is unknown, all incomplete pairs excluded'
+        Assert-Check ($before -and $before -eq (Invoke-DevSql $stateSql)) 'Demand snapshot leaves SKU and ERP revision unchanged'
         $eligible = "product-review/check-reviewable?productId=$product&orderId="
         $available = (Mall GET "product-review/user/$userA/reviewable" $a.token).data
         $yes = Mall GET "$eligible$done" $a.token
@@ -154,8 +187,8 @@ COMMIT;
 START TRANSACTION;
 DELETE r FROM mall_product_review r JOIN mall_order o ON r.order_id=o.id WHERE o.order_sn IN ('$code-done','$code-open');
 DELETE f FROM mall_product_favorite f JOIN mall_product p ON f.product_id=p.id WHERE p.product_code='$code';
-DELETE s FROM mall_sub_order s JOIN mall_order o ON s.order_id=o.id WHERE o.order_sn IN ('$code-done','$code-open');
-DELETE FROM mall_order WHERE order_sn IN ('$code-done','$code-open');
+DELETE s FROM mall_sub_order s JOIN mall_order o ON s.order_id=o.id WHERE o.order_sn IN ('$code-done','$code-open','$code-cancel');
+DELETE FROM mall_order WHERE order_sn IN ('$code-done','$code-open','$code-cancel');
 DELETE s FROM mall_product_sku s JOIN mall_product p ON s.product_id=p.id WHERE p.product_code='$code';
 DELETE FROM mall_product WHERE product_code='$code';
 COMMIT;

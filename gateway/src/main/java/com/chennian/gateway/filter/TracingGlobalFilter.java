@@ -38,12 +38,15 @@ public class TracingGlobalFilter implements GlobalFilter, Ordered {
         
         // 生成请求ID
         String requestId = UUID.randomUUID().toString();
+        String path = request.getPath().value();
+        response.getHeaders().set("X-Request-Id", requestId);
+        var downstream = exchange.mutate().request(request.mutate().header("X-Request-Id", requestId).build()).build();
         
         // 创建 Span
         Span span = tracer.nextSpan()
                 .name("gateway-" + request.getMethod().name())
                 .tag("http.method", request.getMethod().name())
-                .tag("http.url", request.getURI().toString())
+                .tag("http.path", path)
                 .tag("request.id", requestId)
                 .tag("component", "spring-cloud-gateway")
                 .start();
@@ -68,9 +71,9 @@ public class TracingGlobalFilter implements GlobalFilter, Ordered {
         
         try (Tracer.SpanInScope ws = tracer.withSpanInScope(span)) {
             log.info("Gateway Request [{}]: {} {} from {}", 
-                    requestId, request.getMethod(), request.getURI(), clientIp);
+                    requestId, request.getMethod(), path, clientIp);
             
-            return chain.filter(exchange)
+            return chain.filter(downstream)
                     .doOnSuccess(aVoid -> {
                         // 请求成功
                         long duration = System.currentTimeMillis() - startTime;
@@ -89,7 +92,7 @@ public class TracingGlobalFilter implements GlobalFilter, Ordered {
                             .tag("duration.ms", String.valueOf(duration));
                         
                         log.error("Gateway Error [{}]: {} - {}ms, error: {}", 
-                                requestId, request.getURI(), duration, throwable.getMessage());
+                                requestId, path, duration, throwable.getClass().getSimpleName());
                         
                     })
                     .doFinally(signalType -> {

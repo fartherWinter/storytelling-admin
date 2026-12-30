@@ -36,7 +36,7 @@ const getBreadcrumb = () => {
   // 如果第一个不是首页，则添加首页
   const first = matched[0]
   if (first && first.path !== '/') {
-    matched = [{ path: '/', meta: { title: '首页' } }].concat(matched)
+    matched = [{ path: '/dashboard/index', meta: { title: '工作台' } }].concat(matched)
   }
   
   levelList.value = matched.filter(item => item.meta && item.meta.title && item.meta.breadcrumb !== false)

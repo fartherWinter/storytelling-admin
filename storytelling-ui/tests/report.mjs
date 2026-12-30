@@ -8,6 +8,10 @@ export async function checkReport(page, runId) {
   const dialog = page.getByRole('dialog')
   const template = `客户模板 ${runId}`
   const name = `客户报表 ${runId}`
+  await button('近 30 天仓库动向').click()
+  await dialog.locator('tbody tr').first().waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
   await button('新建模板').click()
   await dialog.getByLabel('模板名称').fill(template)
   await dialog.getByRole('button', { name: '保存模板' }).click()

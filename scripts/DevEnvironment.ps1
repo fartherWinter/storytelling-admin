@@ -28,7 +28,7 @@ function Initialize-DevEnvironment([switch]$Acceptance) {
         [System.IO.File]::WriteAllText($credentialsPath, ($credentials | ConvertTo-Json),
             [System.Text.UTF8Encoding]::new($false))
     }
-    $script:DevCredentials = Get-Content -LiteralPath $credentialsPath -Raw | ConvertFrom-Json
+    $script:DevCredentials = Get-Content -Path $credentialsPath -Encoding UTF8 -Raw | ConvertFrom-Json
     if (-not $script:DevCredentials.RedisPassword) {
         $script:DevCredentials | Add-Member -NotePropertyName RedisPassword -NotePropertyValue (New-LocalSecret)
         [System.IO.File]::WriteAllText($credentialsPath, ($script:DevCredentials | ConvertTo-Json),
@@ -80,7 +80,7 @@ function Update-DevDatabase([switch]$Acceptance) {
     $files = Get-ChildItem -LiteralPath (Join-Path $script:ProjectRoot 'dev/database') -Filter 'V*.sql' | Sort-Object Name
     foreach ($file in $files) {
         if (!$Acceptance -and $file.Name -notmatch '^V00[124]__') { continue }
-        $db = if ($file.Name -like 'V007__*') {'storytelling_workflow'} else {'storytelling'}
+        $db = if ($file.Name -match '^V(007|014)__') {'storytelling_workflow'} else {'storytelling'}
         if ($file.Name -notmatch '^V[0-9]+__[a-zA-Z0-9_]+[.]sql$') { throw 'Invalid migration name' }
         Invoke-DevSql 'CREATE TABLE IF NOT EXISTS dev_schema_version (version VARCHAR(150) PRIMARY KEY, checksum CHAR(64) NOT NULL, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);' $db | Out-Null
         $checksum = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -89,7 +89,7 @@ function Update-DevDatabase([switch]$Acceptance) {
             if ("$existing".Trim() -ne $checksum) { throw "Applied migration $($file.Name) changed. Use a new version." }
             continue
         }
-        $sql = [IO.File]::ReadAllText($file.FullName)
+        $sql = Get-Content -Path $file.FullName -Encoding UTF8 -Raw
         Invoke-DevSql "$sql`nINSERT INTO dev_schema_version (version, checksum) VALUES ('$($file.Name)', '$checksum');" $db | Out-Null
         Write-Host "Applied $($file.Name) to $db"
     }

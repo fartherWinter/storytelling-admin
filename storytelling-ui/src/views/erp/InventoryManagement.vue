@@ -101,7 +101,7 @@
       </el-form>
       <template #footer>
         <el-button @click="visible = false" :disabled="saving">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submit">确认{{ titles[mode] }}</el-button>
+        <el-button type="primary" :loading="saving" @click="submit">{{ mode === 'transfer' ? '提交审批' : `确认${titles[mode]}` }}</el-button>
       </template>
     </el-dialog>
 
@@ -132,15 +132,18 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { get, post, planUrl } from '@/api/chronos'
 import { ElMessage } from 'element-plus'
 import { can } from '@/utils/permission'
 import {
   getInventoryPage, getInventoryStatistics, getInventoryHistory, getInventoryAlerts, getWarehouses,
-  getStockProducts, adjustInventory, adjustProductStock, transferInventory, stocktakeInventory
+  getStockProducts, adjustInventory, adjustProductStock, stocktakeInventory
 } from '@/api/erp'
 
 const titles = { in: '入库', out: '出库', adjust: '调整', transfer: '调拨', stocktake: '盘点' }
+const router = useRouter()
 const operations = { 1: '入库', 2: '出库', 3: '调拨', 4: '盘点', 7: '调整' }
 const states = { '0': '正常', '1': '库存不足', '2': '库存过高' }
 const media = window.matchMedia('(max-width: 680px)')
@@ -223,7 +226,19 @@ async function submit() {
   try {
     let response
     if (mode.value === 'stocktake') response = await stocktakeInventory(batch)
-    else if (mode.value === 'transfer') response = await transferInventory(line)
+    else if (mode.value === 'transfer') {
+      if (!reason.value.trim()) return ElMessage.warning('请填写调拨原因')
+      const { revision } = await get('/erp/inventory/replay', { productId:line.productId })
+      const plan = await post(planUrl, { ...line, revision })
+      visible.value = false
+      try {
+        await post(`${planUrl}/${plan.id}/submit`)
+        ElMessage.success('已提交审批，库存尚未变动')
+      } finally {
+        await router.push({ path:'/erp/chronos', query:{ tab:'plans', product:line.productId } })
+      }
+      return
+    }
     else if (mode.value === 'adjust') response = await adjustInventory(line)
     else response = await adjustProductStock(line.productId, { ...line, type: mode.value })
     if (response.data !== batch.length) return ElMessage.error('库存未全部更新，请核对流水')
@@ -249,10 +264,9 @@ async function showWarnings() {
     warningsVisible.value = true
   } catch { ElMessage.error('读取库存预警失败') }
 }
+onActivated(() => { load(); summary() })
 onMounted(async () => {
   media.addEventListener('change', resize)
-  load()
-  summary()
   try { warehouses.value = (await getWarehouses()).data } catch { ElMessage.error('读取仓库失败') }
 })
 onBeforeUnmount(() => media.removeEventListener('change', resize))

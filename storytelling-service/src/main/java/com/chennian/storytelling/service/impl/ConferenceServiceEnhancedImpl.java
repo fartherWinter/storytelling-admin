@@ -10,6 +10,8 @@ import org.springframework.web.socket.WebSocketSession;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class ConferenceServiceEnhancedImpl extends ConferenceServiceImpl {
@@ -71,7 +73,9 @@ public class ConferenceServiceEnhancedImpl extends ConferenceServiceImpl {
             room.sockets.clear();
             room.members.clear();
             room.recording = false;
-            for (WebSocketSession socket : sockets) close(socket);
+            // Let clients close after room_updated. An immediate close can overtake the final frame at the gateway.
+            CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS)
+                    .execute(() -> sockets.forEach(ConferenceServiceImpl::close));
         }
     }
 

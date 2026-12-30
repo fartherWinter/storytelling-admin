@@ -30,6 +30,76 @@ public class MallCoreService {
 
     public MallCoreService(JdbcTemplate db) { this.db = db; }
 
+    public record Purchase(String orderNo, long skuId, int quantity) {}
+    public record Receipt(long id, String orderNo, int status, BigDecimal amount, long skuId, int quantity) {}
+    public enum Step {
+        CANCEL(0,4), PAY(0,1), SHIP(1,2), RECEIVE(2,3);
+        final int from;
+        final int to;
+        Step(int from, int to) { this.from = from; this.to = to; }
+    }
+
+    private static final String RECEIPT = """
+        SELECT o.id,o.order_sn,o.status,o.total_amount,s.product_sku_id,s.product_quantity FROM mall_order o
+        JOIN mall_sub_order s ON s.order_id=o.id
+        """;
+
+    private Receipt receipt(java.sql.ResultSet rs, int index) throws java.sql.SQLException {
+        return new Receipt(rs.getLong(1),rs.getString(2),rs.getInt(3),rs.getBigDecimal(4),rs.getLong(5),rs.getInt(6));
+    }
+
+    public List<Receipt> orders(long owner) {
+        return db.query(RECEIPT + " WHERE o.user_id=? ORDER BY o.id DESC LIMIT 100", this::receipt, owner);
+    }
+
+    @Transactional
+    public Receipt place(long buyer, Purchase order) {
+        require(order.orderNo != null && order.orderNo.matches("[A-Za-z0-9._:-]{1,80}") && order.quantity>0,
+                "请核对订单号和数量");
+        var sku = lockSku(order.skuId);
+        var existing = db.query(RECEIPT + " WHERE o.order_sn=? AND o.user_id=? FOR UPDATE", this::receipt, order.orderNo, buyer);
+        if (!existing.isEmpty()) {
+            var row = existing.getFirst();
+            require(row.skuId == order.skuId && row.quantity == order.quantity && row.orderNo.equals(order.orderNo), "订单号已用于其他请求");
+            return row;
+        }
+        var product = product(sku.getProductId());
+        require(sku.getStatus()==1 && sku.getStock()>=order.quantity,"SKU 已停用或库存不足");
+        var amount = sku.getSalePrice().multiply(BigDecimal.valueOf(order.quantity));
+        db.update("INSERT INTO mall_order(order_sn,user_id,status,total_amount) VALUES (?,?,0,?)",order.orderNo,buyer,amount);
+        Long id = insertedId();
+        db.update("""
+            INSERT INTO mall_sub_order(order_id,order_sn,product_id,product_sku_id,product_name,product_price,product_quantity,total_amount)
+            VALUES(?,?,?,?,?,?,?,?)
+            """, id,order.orderNo,sku.getProductId(),order.skuId,product.getProductName(),sku.getSalePrice(),order.quantity,amount);
+        db.update("UPDATE mall_product_sku SET stock=stock-? WHERE id=?", order.quantity,order.skuId);
+        refreshProduct(sku.getProductId(), null);
+        return new Receipt(id, order.orderNo, 0, amount, order.skuId, order.quantity);
+    }
+
+    @Transactional
+    public Receipt transition(long id, Long buyer, Step step) {
+        var entries = db.query(RECEIPT+" WHERE o.id=? FOR UPDATE",this::receipt,id);
+        require(entries.size()==1 && (step==Step.SHIP || db.queryForObject("SELECT user_id FROM mall_order WHERE id=?",
+                Long.class,id).equals(buyer)), "订单不存在");
+        var order = entries.getFirst();
+        if (order.status==step.to) return order;
+        require(order.status==step.from, "当前订单状态不支持此操作");
+        if (step==Step.CANCEL) {
+            var sku = lockSku(order.skuId);
+            db.update("UPDATE mall_product_sku SET stock=stock+? WHERE id=?", order.quantity, order.skuId);
+            refreshProduct(sku.getProductId(),null);
+        }
+        String extra = switch (step) {
+            case PAY -> ",payment_time=NOW(),pay_amount=total_amount";
+            case SHIP -> ",delivery_time=NOW()";
+            case RECEIVE -> ",receive_time=NOW()";
+            case CANCEL -> "";
+        };
+        db.update("UPDATE mall_order SET status=?"+extra+" WHERE id=?",step.to,id);
+        return new Receipt(id,order.orderNo,step.to,order.amount,order.skuId,order.quantity);
+    }
+
     private static void require(boolean valid, String message) {
         if (!valid) throw new ServiceException(message);
     }

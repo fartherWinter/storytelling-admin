@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="https://storytelling.local/chronos">
+  <process id="inventoryTransfer" name="库存调拨复核" isExecutable="true">
+    <startEvent id="begin"/>
+    <sequenceFlow id="submit" sourceRef="begin" targetRef="review"/>
+    <userTask id="review" name="复核调拨" flowable:candidateGroups="transfer-reviewers"/>
+    <sequenceFlow id="decide" sourceRef="review" targetRef="outcome"/>
+    <exclusiveGateway id="outcome" default="reject"/>
+    <sequenceFlow id="approve" sourceRef="outcome" targetRef="approvedEnd">
+      <conditionExpression xsi:type="tFormalExpression">${approved}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="reject" sourceRef="outcome" targetRef="rejectedEnd"/>
+    <endEvent id="approvedEnd" name="已通过"/>
+    <endEvent id="rejectedEnd" name="已驳回"/>
+  </process>
+</definitions>

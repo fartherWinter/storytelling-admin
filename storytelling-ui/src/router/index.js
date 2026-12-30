@@ -59,6 +59,7 @@ const routes = [
         name: 'Workflow',
         meta: {title: '工作流管理', icon: 'workflow'},
         children: [
+            { path: 'transfers', name: 'TransferInbox', component: () => import('@/views/workflow/TransferInbox.vue'), meta: {title:'调拨审核'} },
             {
                 path: 'admin',
                 name: 'AdminWorkflow',
@@ -154,6 +155,7 @@ const routes = [
         name: 'ERP',
         meta: {title: 'ERP管理', icon: 'Box'},
         children: [
+            { path: 'chronos', name: 'Chronos', component: () => import('@/views/erp/Chronos.vue'), meta: {title:'经营时间机'} },
             {
                 path: 'customer',
                 name: 'CustomerManagement',
@@ -252,6 +254,8 @@ const router = createRouter({
 })
 
 const access = {
+    '/erp/chronos': ['erp:inventory:list'],
+    '/workflow/transfers': ['workflow:transfer:review'],
     '/erp/customer': ['erp:customer:list'],
     '/erp/product': ['erp:product:list'],
     '/erp/supplier': ['erp:supplier:list'],
@@ -282,7 +286,8 @@ router.beforeEach(async to => {
     }
     if (to.path === '/forbidden') return true
     if (to.path === '/dashboard/index') {
-        return Object.keys(access).find(path => access[path].some(can)) || '/forbidden'
+        if (to.redirectedFrom?.path === '/' && can('erp:inventory:list')) return '/erp/chronos'
+        return true
     }
     const required = to.name === 'VideoConference' ? ['conference:room:join'] : access[to.path]
     return required?.some(can) || '/forbidden'
