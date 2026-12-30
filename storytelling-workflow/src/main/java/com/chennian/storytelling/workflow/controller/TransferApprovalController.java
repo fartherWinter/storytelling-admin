@@ -13,9 +13,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 import java.util.UUID;
+import java.util.List;
+import com.chennian.storytelling.workflow.exception.WorkflowException.PermissionException;
 
 @RestController
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 @RequestMapping("/workflow/transfer-approvals")
 public class TransferApprovalController {
     private final TransferApproval service;
@@ -44,6 +46,22 @@ public class TransferApprovalController {
     @GetMapping("/mine")
     public WorkflowResponseDTO mine(Authentication actor) {
         return WorkflowResponseDTO.success(service.mine(actor.getName()));
+    }
+
+    @GetMapping("/queue")
+    public WorkflowResponseDTO queue(Authentication actor, @RequestParam(defaultValue="pending") String scope,
+            @RequestParam(defaultValue="") String keyword, @RequestParam(defaultValue="1") int current,
+            @RequestParam(defaultValue="20") int size) {
+        var required = "mine".equals(scope) ? "erp:inventory:transfer" : "workflow:transfer:review";
+        if (actor.getAuthorities().stream().noneMatch(a -> required.equals(a.getAuthority()))) {
+            throw new PermissionException("没有权限查看此队列");
+        }
+        return WorkflowResponseDTO.success(service.queue(actor.getName(), scope, keyword, current, size));
+    }
+
+    @PostMapping("/states")
+    public WorkflowResponseDTO states(Authentication actor, @RequestBody @Size(min=1,max=100) List<UUID> ids) {
+        return WorkflowResponseDTO.success(service.states(actor.getName(), ids));
     }
 
     @GetMapping("/{id}")

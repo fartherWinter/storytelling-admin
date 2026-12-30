@@ -1,7 +1,8 @@
 function Initialize-AcceptanceDatabase {
     Update-DevDatabase -Acceptance
+    if (!$script:Business) {
     $seed = @()
-    foreach ($user in 'operator','keeper','approver','reader') {
+    foreach ($user in 'operator','keeper','approver','reader','finance','manager','mallops') {
         $password = $script:DevCredentials."${user}Password"
         $salt = New-LocalSecret
         $hash = [Convert]::ToHexString([Security.Cryptography.MD5]::HashData([Text.Encoding]::UTF8.GetBytes($password+$salt))).ToLowerInvariant()
@@ -18,6 +19,7 @@ INSERT INTO mall_user(username,password,nickname,mobile,source) VALUES
 ON DUPLICATE KEY UPDATE id=id;
 "@
     Invoke-DevSql ($seed -join "`n") | Out-Null
+    }
     $migrations = foreach ($db in 'storytelling','storytelling_workflow') {
         foreach ($line in (Invoke-DevSql 'SELECT version,checksum,applied_at FROM dev_schema_version ORDER BY version' $db)) {
             $v,$hash,$time = $line -split "`t"

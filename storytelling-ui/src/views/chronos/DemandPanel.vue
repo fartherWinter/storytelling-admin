@@ -1,10 +1,67 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { Product, Warehouse, Day } from '@/api/chronos'
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { can } from '@/utils/permission'
+import { get, post, planningUrl, type Origin, type Product, type Warehouse, type Day } from '@/api/chronos'
 import { dateAt, readSnapshot, summarize, type Snapshot } from './demand'
 
 const props = defineProps<{ product?:Product; target?:Warehouse; days:Day[]; historical:boolean }>()
-const emit = defineEmits<{ apply:[values:number[], origin:string] }>()
+const emit = defineEmits<{ apply:[values:number[], origin:Origin] }>()
+type Mapping={id:number;skuCode:string;skuName:string;effectiveFrom:string;completeFrom:string;effectiveTo?:string;active:number}
+type Sku={id:number;skuCode:string;skuName:string;productName:string;earliest:string}
+const mappings = ref<Mapping[]>([])
+const skus = ref<Sku[]>([])
+const today = new Date().toISOString().slice(0,10)
+const selected = ref<number>()
+const creating = ref(false)
+const pending = ref(false)
+const form = ref<{skuId?:number; effectiveFrom:string; completeFrom:string; effectiveTo:string}>({
+  effectiveFrom:today,completeFrom:today,effectiveTo:''
+})
+const context = computed(()=>({productId:props.product?.productId,targetId:props.target?.id}))
+async function reload(){
+  if(!props.product || !props.target) return
+  mappings.value=await get<Mapping[]>(`${planningUrl}/mappings`,context.value)
+  selected.value=mappings.value.find(m=>m.active)?.id
+}
+async function search(keyword=''){
+  skus.value=await get<Sku[]>(`${planningUrl}/skus`,{keyword})
+}
+async function perform(operation:()=>Promise<void>){
+  pending.value=true
+  error.value=''
+  try {await operation()} catch(e){error.value=(e as Error).message}
+  finally{pending.value=false}
+}
+onMounted(()=>perform(reload))
+async function online(){
+  snapshot.value=undefined
+  await perform(async()=>{
+    snapshot.value=await get<Snapshot>(`${planningUrl}/snapshot`,{...context.value,mappingId:selected.value})
+    edits.value=week.value.slice()
+  })
+}
+function create(){
+  if(!form.value.skuId||!form.value.effectiveFrom||!form.value.completeFrom) return ElMessage.warning('请选择 SKU 并填写日期')
+  perform(async()=>{
+    await post(`${planningUrl}/mappings`,{...form.value,effectiveTo:form.value.effectiveTo||null,
+      productId:props.product?.productId,warehouseId:props.target?.id})
+    creating.value=false
+    snapshot.value=undefined
+    await reload()
+    ElMessage.success('映射已保存')
+  })
+}
+async function end(m:Mapping){
+  const answer=await ElMessageBox.prompt(`${m.skuCode} 从指定日期起停止计入。`,'结束需求映射',{
+    inputValue:dateAt(today,1),inputValidator:v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&v>m.effectiveFrom&&v>=today||'请填写有效的结束日 YYYY-MM-DD'
+  }).catch(()=>null)
+  if(answer) await perform(async()=>{
+    await post(`${planningUrl}/mappings/${m.id}/end`,{until:answer.value})
+    snapshot.value=undefined
+    await reload()
+  })
+}
 const snapshot = ref<Snapshot>()
 const error = ref('')
 const edits = ref<number[]>([])
@@ -27,18 +84,45 @@ async function load(event:Event) {
   if (!file) return
   try {
     snapshot.value = readSnapshot(await file.text())
+    delete snapshot.value.mappingId
     edits.value = week.value.slice()
   } catch { error.value='无法读取快照，请核对件数、日期和配对周。手填需求已保留。' }
 }
 function confirm(s:Snapshot) {
-  const source = s.source==='sample'?'演示样例':'商城实付'
-  emit('apply',edits.value,`${source} ${s.skuCode} · ${s.warehouseCode} 仓 · ${dateAt(s.cutoff,-7)} 至 ${dateAt(s.cutoff,-1)} · 原值 ${week.value.join('、')} 件`)
+  emit('apply',edits.value,{kind:s.mappingId?'ONLINE':s.source==='sample'?'SAMPLE':'FILE',
+    skuCode:s.skuCode,mappingId:s.mappingId,cutoff:s.cutoff,original:week.value})
 }
 </script>
 <template>
   <section class="demand">
-    <p>选择按支付日汇总的 JSON 快照。确认后仅替换调入仓七天需求，其他输入保持原值。</p>
-    <input aria-label="销量快照" type="file" accept="application/json,.json" @change="load"/>
+    <div class="ch-heading"><strong>{{ product?.productName }} · {{ target?.warehouseName }}</strong>
+      <el-button v-if="can('erp:planning:map')" link type="primary" @click="creating=!creating; if(creating) perform(()=>search())">{{ creating?'收起映射':'管理映射' }}</el-button>
+    </div>
+    <div v-if="creating" class="map-form">
+      <div v-for="m in mappings" :key="m.id" class="ch-row">
+        <span>{{ m.skuCode }} · {{ m.effectiveFrom }} 至 {{ m.effectiveTo || '长期' }}</span>
+        <el-button v-if="!m.effectiveTo || m.effectiveTo>today" link @click="end(m)">结束映射</el-button>
+      </div>
+      <el-select v-model="form.skuId" filterable remote :remote-method="search" placeholder="查找启用的件装 SKU">
+        <el-option v-for="s in skus" :key="s.id" :value="s.id" :label="`${s.skuCode} · ${s.productName} / ${s.skuName}`"/>
+      </el-select>
+      <div class="ch-pair">
+        <label>生效日<input class="ch-select" type="date" v-model="form.effectiveFrom"/></label>
+        <label>连续采集首日<input class="ch-select" type="date" v-model="form.completeFrom"/></label>
+        <label>结束日（不含，可留空）<input class="ch-select" type="date" v-model="form.effectiveTo"/></label>
+      </div>
+      <p class="ch-muted">仅填写可核实的日期。SKU 创建次日前一律标记为未知，同一个 SKU 的映射区间不得重叠。</p>
+      <el-button type="primary" :loading="pending" @click="create">保存映射</el-button>
+    </div>
+    <div class="ch-action">
+      <select class="ch-select" aria-label="需求映射" v-model="selected" @change="snapshot=undefined">
+        <option v-if="!selected" :value="undefined">暂无生效映射</option>
+        <option v-for="m in mappings.filter(row=>row.active)" :key="m.id" :value="m.id">{{ m.skuCode }} · {{ m.skuName }}</option>
+      </select>
+      <el-button type="primary" :disabled="!selected" :loading="pending" @click="online">读取 56 天实付</el-button>
+    </div>
+    <p class="ch-muted">按支付日汇总单个 SKU，退款另计。也可选择 JSON 快照，仅替换调入仓需求。</p>
+    <input aria-label="销量快照" type="file" accept="application/json,.json" :disabled="pending" @change="load"/>
     <p v-if="blocked" role="alert" class="ch-risk">{{ blocked }}</p>
     <template v-if="snapshot && report">
       <h3>{{ snapshot.source==='sample'?'演示样例':'商城实付' }} · {{ snapshot.skuCode }}</h3>
@@ -85,5 +169,9 @@ function confirm(s:Snapshot) {
 .demand p { margin:10px 0 }
 input[type=file] { max-width:100% }
 input[type=number] { width:68px }
-summary { cursor:pointer; color:#056c60; padding:8px 0 }
+.map-form { padding:14px; margin-bottom:18px; background:#f6f8fc }
+.map-form .ch-pair { margin-top:14px }
+.map-form label { min-width:0; font-size:13px }
+.ch-action select { flex:1; min-width:140px }
+summary { cursor:pointer; color:#2f50cf; padding:8px 0 }
 </style>

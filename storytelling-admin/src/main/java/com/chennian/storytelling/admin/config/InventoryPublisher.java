@@ -19,7 +19,7 @@ import static com.chennian.storytelling.common.constant.InventoryEvents.QUEUE;
 
 @Configuration
 @EnableScheduling
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 public class InventoryPublisher {
     private static final Logger log = LoggerFactory.getLogger(InventoryPublisher.class);
     private final RabbitTemplate publisher;

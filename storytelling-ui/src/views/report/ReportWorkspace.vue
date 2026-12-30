@@ -50,14 +50,14 @@
         <template v-if="selected">
           <p class="hint">数据源：{{ sources[selected.dataSourceType] }}<span v-if="selected.description"> · {{ selected.description }}</span></p>
           <div class="filters">
-            <el-form-item label="创建日期">
+            <el-form-item :label="selected.dataSourceType === 'turnover' ? '统计日期' : selected.dataSourceType === 'fulfillment' ? '收发日期' : '创建日期'">
               <el-date-picker v-model="dates" type="daterange" value-format="YYYY-MM-DD" range-separator="至"
                 start-placeholder="开始日期" end-placeholder="结束日期" />
             </el-form-item>
             <el-form-item v-if="selected.dataSourceType === 'inventory'" label="仓库 ID">
               <el-input v-model.trim="warehouseId" placeholder="全部仓库" clearable />
             </el-form-item>
-            <el-form-item v-else label="业务状态">
+            <el-form-item v-else-if="['customer','product'].includes(selected.dataSourceType)" label="业务状态">
               <el-select v-model="sourceStatus" clearable placeholder="全部状态">
                 <el-option label="正常" value="1" />
                 <el-option label="停用" value="0" />
@@ -126,7 +126,8 @@ import {
   generateReport, listCenterReports, downloadReport
 } from '@/api/report'
 
-const sources = { customer: '客户', product: '商品', inventory: '库存' }
+const sources = { customer: '客户', product: '商品', inventory: '库存', purchase: '采购订单明细',
+  sale: '销售订单明细', fulfillment: '采销履约', aging: '往来账龄', turnover: '库存周转' }
 const formats = ['xlsx', 'csv', 'pdf']
 const admin = computed(() => can('*:*:*'))
 const visible = computed(() => can('report:center:view'))
@@ -227,7 +228,7 @@ function generate() {
   if (selected.value.dataSourceType === 'inventory' && warehouseId.value) {
     if (!/^[1-9]\d{0,18}$/.test(warehouseId.value)) return ElMessage.warning('请填写有效的仓库 ID')
     params.warehouseId = warehouseId.value
-  } else if (sourceStatus.value) params.status = sourceStatus.value
+  } else if (sourceStatus.value && ['customer','product'].includes(selected.value.dataSourceType)) params.status = sourceStatus.value
   perform(async () => {
     await generateReport({ templateId: templateId.value, reportName: reportName.value, reportFormat: format.value, params })
     query.value = ''
@@ -244,16 +245,15 @@ function download(row) {
 </script>
 
 <style scoped>
-.report-workspace { display: grid; gap: 18px; padding: 20px; min-width: 0; }
+.report-workspace { display: grid; gap: 18px; min-width: 0; }
 header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
 h2 { margin: 0; }
 .el-card { min-width: 0; }
 .fields, .filters { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(200px, 1fr)); }
 .filters { grid-template-columns: minmax(290px, 420px) minmax(160px, 240px); }
 .hint { margin: 0 0 16px; color: var(--el-text-color-secondary); overflow-wrap: anywhere; }
-.el-select { width: 100%; }
+.el-select, .filters :deep(.el-range-editor) { width: 100%; min-width: 0; }
 @media (max-width: 1000px) {
-  .fields, .filters { grid-template-columns: 1fr; gap: 0; }
-  .report-workspace { padding: 8px; }
+  .fields, .filters { grid-template-columns: minmax(0,1fr); gap: 0; }
 }
 </style>

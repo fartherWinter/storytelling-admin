@@ -32,23 +32,29 @@
       <el-form-item>
         <el-button type="primary" native-type="submit">搜索</el-button>
         <el-button @click="filters = {}; search()">重置</el-button>
+        <TableViewOptions v-if="!compact" v-model:hidden="hidden" :columns="columns" :filters="filters" @apply="filters=$event;search()"/>
       </el-form-item>
     </el-form>
-    <el-table border stripe v-loading="loading" :data="rows" row-key="inventoryId" :empty-text="listError || '暂无库存记录'" data-testid="stock-table">
-      <el-table-column prop="productCode" label="商品编码" min-width="160" show-overflow-tooltip />
-      <el-table-column prop="productName" label="商品名称" min-width="180" show-overflow-tooltip />
-      <el-table-column prop="warehouseName" label="仓库" width="100" />
-      <el-table-column prop="quantity" label="账面库存" width="106" align="right">
-        <template #default="{row}"><strong data-testid="balance">{{ row.quantity }}</strong></template>
-      </el-table-column>
-      <el-table-column prop="availableQuantity" label="可用" width="98" align="right" />
-      <el-table-column prop="lockedQuantity" label="锁定" width="90" align="right" />
-      <el-table-column prop="unit" label="单位" width="80" />
-      <el-table-column label="预警区间" width="145">
-        <template #default="{row}">{{ row.minStock }} – {{ row.maxStock }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="100">
-        <template #default="{row}"><el-tag :type="row.status === '0' ? 'success' : 'warning'">{{ states[row.status] }}</el-tag></template>
+    <div v-if="compact" v-loading="loading" data-testid="stock-table">
+      <p v-if="!rows.length && !loading">{{listError || '暂无库存记录'}}</p>
+      <div v-for="row in rows" :key="row.inventoryId" class="stock-card">
+        <header><strong>{{row.productName}}</strong><b>可用 {{row.availableQuantity}} {{row.unit}}</b></header>
+        <small>{{row.productCode}} · {{row.warehouseName}} · {{states[row.status]}}</small>
+        <p>账面 {{row.quantity}}　锁定 {{row.lockedQuantity}}　预警 {{row.minStock}} – {{row.maxStock}}</p>
+        <el-button link type="primary" @click="showHistory(row)">查看流水</el-button>
+        <el-button link type="primary" @click="$router.push({path:'/erp/planning',query:{product:row.productId,[row.status==='2'?'source':'target']:row.warehouseId}})">补货计划</el-button>
+        <el-button v-if="can('erp:inventory:transfer')" link type="primary" @click="open('transfer',row)">调拨</el-button>
+      </div>
+    </div>
+    <el-table v-else v-loading="loading" :data="rows" row-key="inventoryId" :empty-text="listError || '暂无库存记录'" data-testid="stock-table">
+      <el-table-column v-for="c in columns.filter(c=>!hidden.includes(c.key))" :key="c.key" :prop="c.key"
+        :label="c.label" :min-width="c.width" sortable :align="c.numeric?'right':'left'" show-overflow-tooltip>
+        <template #default="{row}">
+          <strong v-if="c.key==='quantity'" data-testid="balance">{{ row.quantity }}</strong>
+          <span v-else-if="c.key==='minStock'">{{row.minStock}} – {{row.maxStock}}</span>
+          <span v-else-if="c.key==='status'" class="status-chip" :class="{warn:row.status!=='0'}">{{ states[row.status] }}</span>
+          <span v-else>{{row[c.key]}}</span>
+        </template>
       </el-table-column>
       <el-table-column label="操作" :fixed="compact ? false : 'right'" :width="compact ? 235 : 228">
         <template #default="{row}">
@@ -133,10 +139,11 @@
 
 <script setup>
 import { computed, onActivated, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { get, post, planUrl } from '@/api/chronos'
 import { ElMessage } from 'element-plus'
 import { can } from '@/utils/permission'
+import TableViewOptions from './TableViewOptions.vue'
 import {
   getInventoryPage, getInventoryStatistics, getInventoryHistory, getInventoryAlerts, getWarehouses,
   getStockProducts, adjustInventory, adjustProductStock, stocktakeInventory
@@ -144,8 +151,16 @@ import {
 
 const titles = { in: '入库', out: '出库', adjust: '调整', transfer: '调拨', stocktake: '盘点' }
 const router = useRouter()
+const route = useRoute()
 const operations = { 1: '入库', 2: '出库', 3: '调拨', 4: '盘点', 7: '调整' }
 const states = { '0': '正常', '1': '库存不足', '2': '库存过高' }
+const hidden = ref([])
+const columns = [
+  {key:'productCode',label:'商品编码',width:150},{key:'productName',label:'商品名称',width:170},
+  {key:'warehouseName',label:'仓库',width:100},{key:'quantity',label:'账面库存',width:120,numeric:true},
+  {key:'availableQuantity',label:'可用',width:95,numeric:true},{key:'lockedQuantity',label:'锁定',width:95,numeric:true},
+  {key:'unit',label:'单位',width:90},{key:'minStock',label:'预警区间',width:130},{key:'status',label:'状态',width:115}
+]
 const media = window.matchMedia('(max-width: 680px)')
 const compact = ref(media.matches)
 const resize = event => { compact.value = event.matches }
@@ -264,23 +279,31 @@ async function showWarnings() {
     warningsVisible.value = true
   } catch { ElMessage.error('读取库存预警失败') }
 }
-onActivated(() => { load(); summary() })
-onMounted(async () => {
-  media.addEventListener('change', resize)
+onActivated(async () => {
+  load()
+  summary()
   try { warehouses.value = (await getWarehouses()).data } catch { ElMessage.error('读取仓库失败') }
+  if (route.path==='/erp/inventory' && route.query.new === 'in' && can('erp:inventory:adjust') && warehouses.value.length) {
+    open('in')
+    const warehouse = Number(route.query.warehouse)
+    if (warehouses.value.some(w=>w.id===warehouse)) lines.value[0].warehouseId = warehouse
+    router.replace({path:route.path})
+  }
 })
+onMounted(() => media.addEventListener('change', resize))
 onBeforeUnmount(() => media.removeEventListener('change', resize))
 </script>
 
 <style scoped>
-.stock { padding: 20px; min-width: 0; }
+.warn {color:#b45114}
+.stock-card {border-top:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere}
+.stock-card header {margin-bottom:6px}.stock-card b{color:var(--brand)}
+.stock-card small,.stock-card p {font-size:13px;color:var(--slate)}
 header, .metrics, .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 header { justify-content: space-between; margin-bottom: 20px; }
 h2 { margin: 0; color: #303133; }
 .actions :deep(.el-button) { margin: 0; }
-.metrics { gap: 14px 30px; color: #606266; margin-bottom: 20px; }
-.metrics strong { color: #303133; margin-left: 6px; font-size: 20px; }
-.filters { padding: 18px 16px 0; background: white; margin-bottom: 16px; }
+.metrics { margin-bottom: 20px; }
 .filters :deep(.el-input), .filters :deep(.el-select) { width: 172px; }
 .pagination { margin-top: 16px; overflow-x: auto; }
 .line { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; border-top: 1px solid #ebeef5; padding: 14px 0; }
@@ -288,8 +311,8 @@ h2 { margin: 0; color: #303133; }
 .wide { grid-column: 1 / -1; }
 .reason { margin-top: 14px; }
 @media (max-width: 680px) {
-  .stock { padding: 12px; }
-  .filters { padding-inline: 0; }
+  .actions { gap:6px; }
+  .actions :deep(.el-button) { padding-inline:10px; }
   .filters :deep(.el-form-item) { display: flex; margin-right: 0; }
   .filters :deep(.el-input), .filters :deep(.el-select) { width: 100%; }
   .line { grid-template-columns: 1fr; }

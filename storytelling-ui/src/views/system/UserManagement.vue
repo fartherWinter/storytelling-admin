@@ -1,30 +1,41 @@
 <template>
-  <main class="users">
+  <main class="users directory">
     <header>
       <h2>用户管理</h2>
-      <el-button v-if="can('system:user:add')" type="primary" @click="open()">新增用户</el-button>
+      <el-button v-if="can('system:user:add')" type="primary" @click="open()"><el-icon><Plus/></el-icon>新增用户</el-button>
     </header>
     <el-card shadow="never">
       <el-form class="filters" inline @submit.prevent="search">
-        <el-form-item><el-input v-model.trim="filters.userName" placeholder="登录账号" clearable data-testid="user-search" /></el-form-item>
-        <el-form-item><el-tree-select v-model="filters.deptId" :data="departments" placeholder="全部部门" check-strictly node-key="id" clearable /></el-form-item>
-        <el-form-item><el-select v-model="filters.status" clearable placeholder="全部状态">
+        <el-form-item><el-input v-model.trim="filters.userName" placeholder="登录账号" aria-label="登录账号" clearable data-testid="user-search" /></el-form-item>
+        <el-form-item><el-tree-select v-model="filters.deptId" :data="departments" placeholder="全部部门" aria-label="部门" check-strictly node-key="id" clearable /></el-form-item>
+        <el-form-item><el-select v-model="filters.status" clearable placeholder="全部状态" aria-label="账号状态">
           <el-option label="启用" value="0" /><el-option label="禁用" value="1" />
         </el-select></el-form-item>
-        <el-button type="primary" native-type="submit">查询</el-button>
-        <el-button @click="reset">重置</el-button>
+        <el-button native-type="submit">查询</el-button>
+        <el-button text @click="reset">重置</el-button>
       </el-form>
       <el-table :data="rows" v-loading="loading" row-key="userId" empty-text="未找到用户">
-        <el-table-column prop="userName" label="登录账号" min-width="135" />
-        <el-table-column prop="nickName" label="姓名" min-width="115" />
-        <el-table-column prop="deptName" label="部门" min-width="120" />
-        <el-table-column prop="phoneNumber" label="手机号" min-width="128" />
-        <el-table-column prop="email" label="邮箱" min-width="170" show-overflow-tooltip />
-        <el-table-column label="状态" width="90"><template #default="{ row }">
-          <el-tag :type="row.status === 0 ? 'success' : 'info'">{{ row.status === 0 ? '启用' : '禁用' }}</el-tag>
+        <el-table-column label="姓名 / 登录账号" min-width="145"><template #default="{row}">
+          <span class="identity">{{ row.nickName || '—' }}</span>
+          <span class="subline">{{ row.userName }}</span>
+          <div class="compact-info" v-if="compact">
+            <span v-if="row.deptName" class="subline">{{ row.deptName }}</span>
+            <span v-if="row.phoneNumber" class="subline">{{ row.phoneNumber }}</span>
+            <span v-if="row.email" class="subline">{{ row.email }}</span>
+            <span class="status-chip" :class="{enabled:row.status===0}">{{ row.status===0?'启用':'禁用' }}</span>
+          </div>
         </template></el-table-column>
-        <el-table-column label="操作" fixed="right" width="238"><template #default="{ row }">
-          <span v-if="Number(row.userId) === 1">内置管理员</span>
+        <template v-if="!compact">
+          <el-table-column prop="deptName" label="部门" min-width="115" show-overflow-tooltip />
+          <el-table-column label="联系方式" min-width="170"><template #default="{row}">
+            {{ row.phoneNumber || '—' }}<span v-if="row.email" class="subline">{{ row.email }}</span>
+          </template></el-table-column>
+          <el-table-column label="状态" width="88"><template #default="{ row }">
+            <span class="status-chip" :class="{enabled:row.status===0}">{{ row.status===0?'启用':'禁用' }}</span>
+          </template></el-table-column>
+        </template>
+        <el-table-column label="操作" :align="compact?'right':'left'" :width="compact?130:232"><template #default="{ row }">
+          <span v-if="Number(row.userId) === 1" class="muted">内置管理员</span>
           <template v-else>
             <el-button v-if="can('system:user:edit') && can('system:user:query')" link type="primary" @click="open(row)">编辑</el-button>
             <el-button v-if="can('system:user:edit')" link type="primary" @click="changeStatus(row)">{{ row.status === 0 ? '禁用' : '启用' }}</el-button>
@@ -35,7 +46,7 @@
           </template>
         </template></el-table-column>
       </el-table>
-      <el-pagination v-model:current-page="filters.current" :page-size="filters.size" :total="total" layout="total, prev, pager, next" @current-change="load" />
+      <el-pagination v-model:current-page="filters.current" :page-size="filters.size" :total="total" :pager-count="compact?5:7" layout="total, prev, pager, next" @current-change="load" />
     </el-card>
     <el-dialog v-model="visible" :title="form.userId ? '编辑用户' : '新增用户'" width="min(500px, 94vw)" destroy-on-close @closed="form = {}">
       <el-form label-width="90px" @submit.prevent="save">
@@ -61,8 +72,10 @@
 import { reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { can } from '@/utils/permission'
+import { useCompactDirectory } from './directory'
 import { getUserPage, getUserInfo, addUser, updateUser, updateUserStatus, deleteUser, resetUserPassword, getDeptTree, getRoleList, getPostList } from '@/api/system'
 
+const compact = useCompactDirectory()
 const initial = () => ({ current: 1, size: 10, userName: '', status: undefined, deptId: undefined })
 const filters = reactive(initial())
 const rows = ref([]), total = ref(0), loading = ref(false)
@@ -127,11 +140,3 @@ async function remove({ userId }) {
   await load()
 }
 </script>
-
-<style scoped>
-.users { padding: 20px; }
-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
-h2 { margin: 0; }
-.filters .el-form-item { width: 182px; margin-right: 12px; }
-.el-pagination { margin-top: 18px; justify-content: end; }
-</style>

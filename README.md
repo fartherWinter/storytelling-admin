@@ -1,6 +1,21 @@
-# Storytelling 2.0 · Chronos
+# Storytelling 4.0 · Chronos 综合 ERP
 
-从[经营时间机](docs/CHRONOS.md)开始：沿库存单据回放历史，比较未来七天的补货方案，把选中的方案发给另一人审核，执行后按天复盘。联调环境提供 `CHRONOS-01` 演示商品。
+[综合版规格和操作入口](docs/ERP_4.md)按 P17–P36 列出 30 个新增业务页面、接口、关键表和验收条件。当前采用单公司、人民币、多部门、多仓及离散制造。
+
+**开始录入业务**：`pwsh -NoProfile -File ./scripts/Start-All.ps1 -Mode Business`，打开[业务管理端](http://127.0.0.1:15000/#/login)。账号 `admin`，初始密码见本机 `.local/business/credentials.json` 的 `AdminPassword`。先分配角色并维护主数据，核对期初后再开账。业务环境不生成示例订单，数据与下方验收环境隔离。
+
+**使用验收样本**：登录后进入岗位工作台。库管可在库存预警中选择 `DEMO-NB-015`，查看各仓可用量、带入商城实付需求，决定调拨或采购。电脑上点选任务查看右侧详情，手机上点开详情后可返回原列表。商品、客户、供应商和库存列表的「视图」可在当前浏览器按账号保存筛选与显示列，表头排序作用于当前页。
+
+| 入口 | 可独立体验的流程 |
+|---|---|
+| [客户、报价与采购](docs/ERP_COMMERCIAL.md) | 商机转客户、分批签约履约、信用额度、合并询价与定标 |
+| [仓储与经营推演](docs/ERP_4.md) | 库区、批次、预留、复核、运单、快照对比与复盘 |
+| [财务管理](docs/ERP_ACCOUNTING.md) | 期初、计价、核销、银行对账、发票、总账、预算、固定资产、月结与三大报表 |
+| [制造与项目](docs/ERP_OPERATIONS.md) | 员工日历、BOM、MRP、车间、检验、维修、项目、工时和借款报销 |
+| [工作台与岗位](docs/ACCEPTANCE.md) | 管理者查看经营、财务与库存风险，员工从待办进入相应单据 |
+| [进销存与往来](docs/TRADE.md) | 采购及销售制单、独立审核、分批收发、退货、按实核销与对账 |
+| [经营时间机](docs/CHRONOS.md) · [多商品补货](docs/PLANNING.md) | 回放 `CHRONOS-01`，比较七天压力与成本，按商品分别提审、执行、复盘 |
+| [商城运营](docs/MALL_OPERATIONS.md) | 维护规格、发货、售后验收、补发或登记退款、评价处理、分账对账 |
 
 先看[项目导览](project_introduction.md)和[服务边界](docs/ARCHITECTURE.md)。下方产品说明涉及的范围大于本地验收范围，当前可复现的业务以[验收说明](docs/ACCEPTANCE.md)为准。
 
@@ -14,7 +29,7 @@
 pwsh -NoProfile -File ./scripts/Run-All.ps1
 ```
 
-启动六个 Java 应用和管理 UI，通过网关验证登录与权限、会议、ERP 四页、库存并发、独立审批、商城核心 API、报表文件和浏览器操作。成功后打开[本地管理端](http://127.0.0.1:13000/#/login)，账号 `admin`，初始密码在本机 `.local/acceptance/credentials.json` 的 `AdminPassword`。报告位置：`.local/acceptance/reports/summary.html`。
+启动六个 Java 应用和管理 UI，通过网关验证登录与权限、会议、基础资料、采销与核销、库存并发、补货决策、独立审批、商城履约与售后、报表和浏览器操作。成功后打开[本地管理端](http://127.0.0.1:13000/#/login)，账号 `admin`，初始密码在本机 `.local/acceptance/credentials.json` 的 `AdminPassword`。报告位置：`.local/acceptance/reports/summary.html`。
 
 ```powershell
 pwsh -NoProfile -File ./scripts/Run-All.ps1 -Resume

@@ -14,10 +14,11 @@
       <el-form-item>
         <el-button type="primary" native-type="submit">搜索</el-button>
         <el-button @click="reset">重置</el-button>
+        <TableViewOptions v-model:hidden="hidden" :columns="columns" :filters="filters" @apply="filters=$event;search()"/>
       </el-form-item>
     </el-form>
-    <el-table border stripe :data="rows" :row-key="idKey" v-loading="loading" :empty-text="error || '暂无数据'" :data-testid="`${domain}-table`">
-      <el-table-column v-for="field in columns" :key="field.key" :label="field.label" :prop="field.key" :min-width="field.width || 130" show-overflow-tooltip>
+    <el-table :data="rows" :row-key="idKey" v-loading="loading" :empty-text="error || '暂无数据'" :data-testid="`${domain}-table`">
+      <el-table-column v-for="field in visibleColumns" :key="field.key" sortable :label="field.label" :prop="field.key" :min-width="Math.max(100,field.width || 130)" show-overflow-tooltip>
         <template #default="{ row }">
           <el-tag v-if="field.key === 'status'" :type="row.status === disabledStatus ? 'info' : 'success'">{{ display(field, row) }}</el-tag>
           <span v-else>{{ display(field, row) }}</span>
@@ -26,6 +27,7 @@
       <el-table-column label="操作" :width="actionWidth" :fixed="compact ? false : 'right'">
         <template #default="{ row }">
           <el-button type="primary" link @click="open('view', row)">查看</el-button>
+          <el-button v-if="purchases" type="primary" link @click="$router.push({path:'/trade/purchases',query:{partnerId:row.supplierId}})">采购记录</el-button>
           <el-button type="primary" link v-if="allowed('edit')" @click="open('edit', row)">编辑</el-button>
           <el-button type="primary" link v-if="allowed('edit')" :disabled="saving" @click="changeStatus(row)">{{ row.status === disabledStatus ? '启用' : '停用' }}</el-button>
           <el-button type="danger" link v-if="allowed('remove')" :disabled="saving" @click="remove(row)">删除</el-button>
@@ -69,6 +71,7 @@
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { can } from '@/utils/permission'
+import TableViewOptions from './TableViewOptions.vue'
 
 const props = defineProps({
   title: String, domain: String, fields: Array, api: Object,
@@ -78,8 +81,11 @@ const idKey = `${props.domain}Id`
 const nameKey = `${props.domain}Name`
 const allowed = permission => can(`erp:${props.domain}:${permission}`)
 const columns = computed(() => props.fields.filter(field => field.column))
+const hidden = ref([])
+const visibleColumns = computed(() => columns.value.filter(field=>!hidden.value.includes(field.key)))
 const searchable = computed(() => props.fields.filter(field => field.search))
-const actionWidth = computed(() => 62 + (allowed('edit') ? 95 : 0) + (allowed('remove') ? 48 : 0))
+const purchases = computed(() => props.domain === 'supplier' && can('erp:purchase:list'))
+const actionWidth = computed(() => 62 + (purchases.value ? 74 : 0) + (allowed('edit') ? 95 : 0) + (allowed('remove') ? 48 : 0))
 const media = window.matchMedia('(max-width: 680px)')
 const compact = ref(media.matches)
 const resize = event => { compact.value = event.matches }
@@ -176,10 +182,8 @@ onBeforeUnmount(() => media.removeEventListener('change', resize))
 </script>
 
 <style scoped>
-.master-data { padding: 20px; min-width: 0; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 h2 { color: #303133; margin: 0; }
-.filters { background: white; padding: 18px 16px 0; margin-bottom: 16px; }
 .filters :deep(.el-select), .filters :deep(.el-input) { width: 176px; }
 .pagination { margin-top: 16px; overflow-x: auto; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
@@ -187,9 +191,7 @@ h2 { color: #303133; margin: 0; }
 .form-grid :deep(.el-input-number .el-input__inner) { text-align: left; }
 .wide { grid-column: 1 / -1; }
 @media (max-width: 680px) {
-  .master-data { padding: 12px; }
   .form-grid { grid-template-columns: 1fr; }
-  .filters { padding-inline: 0; }
   .filters :deep(.el-form-item) { display: flex; margin-right: 0; }
   .filters :deep(.el-select), .filters :deep(.el-input) { width: 100%; }
 }

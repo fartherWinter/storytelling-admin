@@ -21,6 +21,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.util.HashSet;
+import java.util.Set;
+
 @Configuration
 @Profile("mall-core")
 public class MallIdentity implements WebMvcConfigurer, HandlerInterceptor {
@@ -60,8 +63,16 @@ public class MallIdentity implements WebMvcConfigurer, HandlerInterceptor {
             try {
                 JsonNode result = admin.post().uri("/sys/login/getInfo").header("token", token).retrieve().body(JsonNode.class);
                 if (result != null && "200".equals(result.path("code").asText())) {
-                    if (result.path("data").path("user").path("userId").asLong() != 1) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                    request.setAttribute("catalogAdmin", true);
+                    JsonNode data = result.path("data");
+                    long id = data.path("user").path("userId").asLong();
+                    Set<String> grants = new HashSet<>();
+                    data.path("permission").forEach(p -> grants.add(p.asText()));
+                    if (id == 1) grants.add("*:*:*");
+                    if (id <= 0 || !(grants.contains("*:*:*") || grants.contains("mall:operations:view"))) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                    }
+                    request.setAttribute("mallStaffId", id);
+                    request.setAttribute("mallGrants", grants);
                     return true;
                 }
             } catch (org.springframework.web.client.HttpClientErrorException e) {
@@ -81,6 +92,11 @@ public class MallIdentity implements WebMvcConfigurer, HandlerInterceptor {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }
     public static void requireAdmin() {
-        if (!Boolean.TRUE.equals(attribute("catalogAdmin"))) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        staff("mall:catalog:edit");
+    }
+    public static long staff(String permission) {
+        if (attribute("mallStaffId") instanceof Long id && attribute("mallGrants") instanceof Set<?> grants
+                && (grants.contains("*:*:*") || grants.contains(permission))) return id;
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }
 }

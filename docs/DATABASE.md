@@ -1,6 +1,6 @@
 # 本地数据库与迁移
 
-本项目有两套本地数据。要跑系统管理、ERP、会议、审批、商城和报表的联调，请使用 **验收环境**。`Start-Dev.ps1` 只建 Admin 直连及客户跟进所需的基础表，不能用于全量验收。
+本项目有开发演示、集成验收和日常业务三套独立的本地数据。要跑系统管理、ERP、会议、审批、商城和报表的联调，请使用 **验收环境**。`Start-Dev.ps1` 只建 Admin 直连及客户跟进所需的基础表，不能用于全量验收。
 
 | | 开发演示 | 集成验收 |
 |---|---|---|
@@ -12,17 +12,19 @@
 | 本地凭据文件 | `.local/dev-credentials.json` | `.local/acceptance/credentials.json` |
 | 数据库 | `storytelling` | `storytelling` 和 `storytelling_workflow` |
 
-两套环境复用 [compose.dev.yml](../compose.dev.yml)，项目名决定容器和持久卷的命名空间，即使数据库同名也不共用数据。端口均绑定回环地址。验收脚本的 `-PortOffset 100` 会给整组默认端口加 100；实际端口见 `.local/acceptance/environment.json`。偏移量不能用来创建第二套验收库。切换偏移前先停掉当前验收服务。不要把本地凭据或带认证信息的连接串写入报告。
+[日常业务](ERP_4.md) 使用 `pwsh -NoProfile -File ./scripts/Start-All.ps1 -Mode Business`，创建 `storytelling-business` 项目及独立卷，默认端口比验收环境分别高 2000（MySQL 25306、Redis 28379、MongoDB 39018、RabbitMQ 17673）。文件位于 `.local/business/`。主库初始化时使用 `dev/business/` 内 V008、V021 的无样本版本、跳过 V022，不创建测试买家及示例业务账号。两套完整环境的同版本校验值可能不同，切勿互相覆盖。
+
+三套环境复用 [compose.dev.yml](../compose.dev.yml)，项目名决定容器和持久卷的命名空间，即使数据库同名也不共用数据。端口均绑定回环地址。验收脚本的 `-PortOffset 100` 会给整组默认端口加 100；实际端口见 `.local/acceptance/environment.json`。偏移量不能用来创建第二套验收库。切换偏移前先停掉当前验收服务。不要把本地凭据或带认证信息的连接串写入报告。
 
 ## 初始化与升级
 
 1. [Infrastructure.ps1](../scripts/acceptance/Infrastructure.ps1) 等待容器健康，并在验收 MySQL 内创建、授权 `storytelling_workflow`。业务库使用 `utf8mb4`，脚本通过 Compose 容器里的 MySQL 客户端执行 SQL。
-2. [Update-DevDatabase](../scripts/DevEnvironment.ps1) 将 [dev/database](../dev/database) 中的 `V*.sql` 按文件名排序。验收执行所有版本，直连演示只执行 V001、V002 和 V004。`V007__*`、`V014__*` 进入工作流库，其余进入主库。增加工作流版本时，必须同时调整该路由并验证在正确的库建表。
+2. [Update-DevDatabase](../scripts/DevEnvironment.ps1) 将 [dev/database](../dev/database) 中的 `V*.sql` 按文件名排序。验收执行所有版本，直连演示只执行 V001、V002 和 V004。`V007__*`、`V014__*`、`V018__*` 进入工作流库，其余进入主库。增加工作流版本时，必须同时调整该路由并验证在正确的库建表。
 3. 两个库各有一份 `dev_schema_version(version, checksum, applied_at)`。`version` 是完整文件名，`checksum` 是原文件字节的 SHA-256。内容一致则跳过，已应用文件变动会停止迁移。把结构变更写在新的补零编号文件中，例如 `V013__example.sql`，不要修改旧版或覆盖校验值。
 4. 单个脚本执行完成后才登记版本。MySQL DDL 可能已提交，失败时先检查具体报错、对象和版本记录，修正尚未登记的迁移后再运行。重复执行的建表和种子语句应允许对象已存在。启动工作流应用时，Flowable 在独立库维护自己的引擎表；这些表不逐个登记进脚本版本表。
 5. [Database.ps1](../scripts/acceptance/Database.ps1) 在验收库补齐角色账号和两位测试买家，导出 `.local/acceptance/reports/migration-status.json`。管理员固定为 `sys_user.user_id=1`，现有管理员不会因重跑而重置密码。`buyerA`、`buyerB` 属于 `mall_user`，通过验收专用的本地短信投递流程登录。
 
-检查是否漏迁时，分别在两个库执行以下只读查询，或直接查看迁移报告。主库应包含 V001–V006、V008–V013、V015，工作流库包含 V007 和 V014。
+检查是否漏迁时，分别在两个库执行以下只读查询，或直接查看迁移报告。主库应包含 V001–V006、V008–V013、V015–V017、V019、V021–V029（业务库不含 V022），工作流库包含 V007、V014、V018。
 
 ```sql
 SELECT DATABASE() AS db, version, checksum, applied_at
@@ -48,6 +50,19 @@ FROM dev_schema_version ORDER BY version;
 | V013 | `erp_inventory_event` 关联商品版本与原始流水；`erp_simulation`、`erp_simulation_branch`、`erp_transfer_plan` 保存模拟和调拨申请。`domain_event_outbox` 记录待投递事件，`report_inventory_fact` 按商品、版本、仓库唯一。初始条件为无存量库存，未回填旧流水。 |
 | V014 | **工作流库**：`wf_transfer_approval` 关联唯一计划、审批快照、流程实例及审核结论。 |
 | V015 | 固定场景起始日 `start_on`，已有场景按创建日期初始化。 |
+| V016 | 财务、经营管理者、商城运营角色，调拨审批查询缓存；执行时仍读取审批原件。 |
+| V017 | 采销单、采购需求、明细版本、业务与核销流水、库存关联、报表模板和授权。 |
+| V018 | 工作流专库的采销审核，订单和版本标识一次独立审批。 |
+| V019 | SKU 映射有效期、完整采集日，推演批次、压力、费用及来源记录。 |
+| V021 | 商城履约事件、售后及评价、运营权限与 `DEMO-P16-` 专属示例。 |
+| V022 | 对齐示例 SKU 的创建时间、单位与历史订单。Admin 启动时通过库存服务为样本建账，`DEMO-NB-015` 映射到 B 仓。 |
+| V023 | 个人收藏、通知、操作记录、关联单据、仓储批次库位、预留发运和经营快照。已有实存回填至 `OPENING` 批次。 |
+| V024 | 线索、报价、信用、销售合同、回款、询价和定标。 |
+| V025 | 人民币账套、科目、库存成本、资金核销、银行、发票、凭证、预算和资产。未确认期初前 `opened_at` 为空。 |
+| V026 | 员工、工作中心、设备、项目、物料清单、工艺、工单、检验、工时与费用。 |
+| V027 | 向新增业务角色授予单据与消息菜单，并校正发运入口。 |
+| V028 | 生产工时计提所需的应付职工薪酬科目。 |
+| V029 | 员工借款及其与报销、核销的关联和 1221 科目。 |
 
 ## 业务一致性
 

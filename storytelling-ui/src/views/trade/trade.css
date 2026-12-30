@@ -1,0 +1,32 @@
+.trade-actions,.trade-facts,.trade-pay{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.trade-actions .el-button+.el-button{margin:0}
+.trade .trade-search{width:min(100%,340px)}
+.trade-nav{display:flex;gap:26px;margin-bottom:20px;border-bottom:1px solid var(--line);overflow:auto}
+.trade-nav button{padding:0 0 12px;white-space:nowrap;border:0;border-bottom:2px solid transparent;font:inherit;background:transparent;color:var(--slate);cursor:pointer}
+.trade-nav button[aria-pressed=true]{color:var(--el-color-primary);border-bottom-color:currentColor;font-weight:600}
+.trade-sub{display:block;margin-top:4px;font-size:12px;color:var(--slate)}
+.trade .el-pagination{justify-content:flex-end;margin-top:20px}
+.trade .status-chip,.trade-detail .status-chip{white-space:nowrap}
+.status-chip[data-state=APPROVED],.status-chip[data-state=PARTIAL],.status-chip[data-state=PENDING]{color:var(--el-color-primary)}
+.status-chip[data-state=REJECTED],.status-chip[data-state=SUBMITTED],.trade-overdue{color:#b84a16}
+.status-chip[data-state=COMPLETED]{color:#08795a}
+.trade-history{padding:0 0 24px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+.trade-facts{align-items:flex-start;gap:18px 30px;margin-bottom:16px}
+.trade-facts div{display:grid;gap:6px;flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
+.trade-facts strong{font-size:16px}
+.trade-detail .el-drawer__header{margin-bottom:0;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.trade-detail .el-drawer__footer{border-top:1px solid var(--line)}
+.trade-detail h3{font-size:16px;margin:22px 0 16px}
+.trade-detail .el-input-number{max-width:100%}
+.trade-detail p{overflow-wrap:anywhere}
+.trade-detail .el-drawer__body{min-width:0}
+.trade-detail .el-table,.trade .el-table{width:100%}
+.trade-mobile-lines{display:none}
+@media(max-width:760px){
+  .trade-desktop-lines{display:none}
+  .trade-mobile-lines{display:block;overflow-wrap:anywhere}
+  .trade-mobile-lines article{padding:8px 0 15px;border-bottom:1px solid var(--line)}
+  .trade-mobile-lines article+article{padding-top:15px}
+  .trade-mobile-lines article>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:10px 0 6px}
+}
+@media(max-width:640px){.trade .trade-search{width:100%}.trade-nav{gap:18px}.trade-actions{gap:6px}.trade-detail{--el-drawer-padding-primary:14px}}

@@ -1,11 +1,9 @@
 <template>
   <section class="app-main">
-    <router-view v-slot="{ Component }">
-      <transition name="fade-transform" mode="out-in">
-        <keep-alive>
-          <component :is="Component" />
-        </keep-alive>
-      </transition>
+    <router-view v-slot="{ Component, route }">
+      <keep-alive :key="String(route.meta.userId)+route.meta.grants" exclude="VideoConference" :max="12">
+        <component :is="Component" :key="route.path" />
+      </keep-alive>
     </router-view>
   </section>
 </template>
@@ -15,32 +13,6 @@
 </script>
 
 <style scoped>
-.app-main {
-  padding: 20px;
-  height: calc(100vh - 60px);
-  overflow-y: auto;
-  box-sizing: border-box;
-}
-
-@media (max-width: 600px) {
-  .app-main {
-    padding: 8px;
-  }
-}
-
-/* 页面切换动画 */
-.fade-transform-enter-active,
-.fade-transform-leave-active {
-  transition: all 0.5s;
-}
-
-.fade-transform-enter-from {
-  opacity: 0;
-  transform: translateX(-30px);
-}
-
-.fade-transform-leave-to {
-  opacity: 0;
-  transform: translateX(30px);
-}
+.app-main { padding: 32px clamp(24px,2.65vw,50px); min-width: 0; max-width: 1790px; margin: auto; }
+@media (max-width: 760px) { .app-main { padding: 18px 16px 30px; } }
 </style>

@@ -14,7 +14,7 @@ import java.util.Map;
 import static com.chennian.storytelling.common.constant.InventoryEvents.QUEUE;
 
 @Service
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 @RequiredArgsConstructor
 public class InventoryProjection {
     private final JdbcTemplate db;

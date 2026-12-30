@@ -85,6 +85,10 @@ public class MallCoreService {
         var order = entries.getFirst();
         if (order.status==step.to) return order;
         require(order.status==step.from, "当前订单状态不支持此操作");
+        if (step==Step.SHIP) {
+            require(db.queryForList("SELECT id FROM mall_aftercare WHERE reserved_order_id=? FOR UPDATE", Long.class, id).isEmpty(),
+                    "订单正在售后或已退款，无法发货");
+        }
         if (step==Step.CANCEL) {
             var sku = lockSku(order.skuId);
             db.update("UPDATE mall_product_sku SET stock=stock+? WHERE id=?", order.quantity, order.skuId);
@@ -365,13 +369,13 @@ public class MallCoreService {
     }
 
     public MallProductReview review(Long reviewId, Long user) {
-        return one("SELECT id,product_id,user_id,user_nickname,content,rating,status,like_count,create_time FROM mall_product_review WHERE id=? AND (status=1 OR user_id=?)",
+        return one("SELECT id,product_id,user_id,user_nickname,content,rating,status,like_count,create_time,merchant_reply,merchant_reply_time FROM mall_product_review WHERE id=? AND (status=1 OR user_id=?)",
                 MallProductReview.class, reviewId, user);
     }
 
     public Page<MallProductReview> reviews(Long productId, PageParam<MallProductReview> page) {
         return page(page, MallProductReview.class,
-                "SELECT id,product_id,user_nickname,content,rating,status,like_count,create_time FROM mall_product_review WHERE product_id=? AND status=1", productId);
+                "SELECT id,product_id,user_nickname,content,rating,status,like_count,create_time,merchant_reply,merchant_reply_time FROM mall_product_review WHERE product_id=? AND status=1", productId);
     }
 
     public Page<MallProductReview> pending(PageParam<MallProductReview> page) {
@@ -379,10 +383,11 @@ public class MallCoreService {
     }
 
     @Transactional
-    public void audit(Long reviewId, int status, String remark) {
+    public void audit(Long reviewId, int status, String remark, long actor) {
         require(status == 1 || status == 2, "只能选择通过或驳回");
-        require(db.update("UPDATE mall_product_review SET status=?,audit_remark=?,audit_time=NOW() WHERE id=? AND status=0",
-                status, remark, reviewId) == 1, "评价不存在或已审核");
+        require(status == 1 || StringUtils.hasText(remark), "请填写驳回原因");
+        require(db.update("UPDATE mall_product_review SET status=?,audit_remark=?,audit_time=NOW(),audit_by=? WHERE id=? AND status=0",
+                status, remark, actor, reviewId) == 1, "评价不存在或已审核");
     }
 
     @Transactional

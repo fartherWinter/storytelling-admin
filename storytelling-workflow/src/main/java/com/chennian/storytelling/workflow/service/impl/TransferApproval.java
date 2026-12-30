@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 @Service
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 @RequiredArgsConstructor
 @Transactional
 public class TransferApproval {
@@ -59,6 +59,37 @@ public class TransferApproval {
     public List<Entry> mine(String actor) {
         return db.query("SELECT * FROM wf_transfer_approval WHERE applicant_id=? ORDER BY created_at DESC LIMIT 100",
                 this::entry, actor);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String,Object> queue(String actor, String scope, String keyword, int current, int size) {
+        if (current < 1 || size < 1 || size > 100 || keyword.length() > 100) throw new IllegalArgumentException("查询参数不正确");
+        var condition = switch (scope) {
+            case "mine" -> "applicant_id=?";
+            case "pending" -> "state='PENDING' AND applicant_id<>?";
+            case "reviewed" -> "reviewer_id=?";
+            default -> throw new IllegalArgumentException("未知队列");
+        };
+        String where = " FROM wf_transfer_approval WHERE " + condition +
+                " AND (LOCATE(?,snapshot)>0 OR LOCATE(?,comment)>0)";
+        var term = keyword.strip();
+        long total = db.queryForObject("SELECT COUNT(*)" + where, Long.class, actor, term, term);
+        var rows = db.query("SELECT *" + where + " ORDER BY created_at DESC,plan_id DESC LIMIT ? OFFSET ?",
+                this::entry,actor,term,term,size,(long)(current-1)*size);
+        return Map.of("records",rows,"total",total);
+    }
+
+    public record State(String id, String state, String comment) {}
+
+    @Transactional(readOnly = true)
+    public List<State> states(String actor, List<UUID> ids) {
+        if (ids.isEmpty() || ids.size()>100) throw new IllegalArgumentException("每次最多查询 100 条申请");
+        var args = new ArrayList<String>();
+        args.add(actor);
+        ids.forEach(id -> args.add(id.toString()));
+        var placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+        return db.query("SELECT plan_id,state,comment FROM wf_transfer_approval WHERE applicant_id=? AND plan_id IN (" +
+                placeholders + ")", (rs,i)->new State(rs.getString(1),rs.getString(2),rs.getString(3)),args.toArray());
     }
 
     public Entry status(String id, String actor) {

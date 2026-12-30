@@ -1,17 +1,17 @@
 <template>
   <div class="video-conference-container">
-    <div class="conference-header">
-      <h2>{{ roomName }}</h2>
-      <div class="room-info">
-        <el-tag :type="connected ? 'success' : 'info'" data-testid="connection-status">{{ connected ? '已连接' : '未连接' }}</el-tag>
-        <el-tag v-if="host">主持人</el-tag>
-        <el-button v-if="host && can('conference:room:delete')" data-testid="close-room" type="danger" plain size="small" @click="endConference">结束会议</el-button>
-        <span>会议号: {{ roomId }}</span>
-        <el-button type="primary" size="small" @click="copyRoomLink">
-          复制链接
-        </el-button>
+    <header class="conference-header">
+      <div class="room-title">
+        <h2>{{ roomName }}</h2>
+        <span class="status-chip" :class="{connected}" data-testid="connection-status">{{ connected ? '已连接' : '未连接' }}</span>
+        <span v-if="host" class="muted">主持人</span>
       </div>
-    </div>
+      <div class="room-info">
+        <span class="muted">会议号 {{ roomId }}</span>
+        <el-button @click="copyRoomLink">复制链接</el-button>
+        <el-button v-if="host && can('conference:room:delete')" data-testid="close-room" type="danger" plain @click="endConference">结束会议</el-button>
+      </div>
+    </header>
 
     <el-alert v-if="errorText" :title="errorText" type="warning" :closable="false" />
     <div class="conference-main">
@@ -24,11 +24,14 @@
             playsinline
             :muted="peer.isLocal"
           ></video>
+          <span v-if="!peer.videoEnabled && !(peer.isLocal && isScreenSharing)" class="placeholder">
+            {{ peer.displayName?.slice(0,1) }}
+          </span>
           <div class="peer-info">
             <span>{{ peer.displayName }}</span>
             <div class="peer-status">
               <el-icon v-if="!peer.audioEnabled"><Mute /></el-icon>
-              <el-icon v-if="!peer.videoEnabled"><VideoCamera /></el-icon>
+              <el-icon v-if="!peer.videoEnabled"><Hide /></el-icon>
             </div>
           </div>
         </div>
@@ -36,20 +39,21 @@
 
       <div class="conference-sidebar">
         <div class="participants-list">
-          <h3>参会人 ({{ peers.length }})</h3>
+          <h3>参会人 <span class="muted">{{ peers.length }}</span></h3>
           <ul>
             <li v-for="peer in peers" :key="peer.id" :class="{ 'is-local': peer.isLocal }">
               <span>{{ peer.displayName }}</span>
               <div class="peer-controls">
                 <el-icon v-if="!peer.audioEnabled"><Mute /></el-icon>
-                <el-icon v-if="!peer.videoEnabled"><VideoCamera /></el-icon>
+                <el-icon v-if="!peer.videoEnabled"><Hide /></el-icon>
               </div>
             </li>
           </ul>
         </div>
         <div class="chat-panel">
           <h3>聊天</h3>
-          <div class="chat-messages" ref="chatMessagesContainer">
+          <div class="chat-messages" ref="chatMessagesContainer" role="log" aria-label="会议消息">
+            <p v-if="!chatMessages.length" class="muted">暂无消息</p>
             <div v-for="(message, index) in chatMessages" :key="index" class="chat-message" :class="{ 'is-local': message.senderId === localPeerId }">
               <div class="message-sender">{{ message.senderName }}</div>
               <div class="message-content">{{ message.content }}</div>
@@ -62,7 +66,7 @@
               placeholder="输入消息，回车发送"
               @keyup.enter="sendChatMessage"
             ></el-input>
-            <el-button type="primary" :disabled="!connected" @click="sendChatMessage">
+            <el-button type="primary" :disabled="!connected || !chatInput.trim()" @click="sendChatMessage">
               发送
             </el-button>
           </div>
@@ -70,34 +74,38 @@
       </div>
     </div>
 
-    <div class="conference-controls">
+    <div class="conference-controls" role="group" aria-label="会议控制">
       <el-button 
-        :type="audioEnabled ? 'info' : 'danger'"
-        circle
+        :type="audioEnabled ? 'default' : 'danger'" plain
+        :title="audioEnabled ? '关闭麦克风' : '打开麦克风'"
         :aria-label="audioEnabled ? '关闭麦克风' : '打开麦克风'" @click="toggleAudio"
       >
         <el-icon><Microphone v-if="audioEnabled" /><Mute v-else /></el-icon>
+        <span>{{ audioEnabled ? '麦克风' : '已静音' }}</span>
       </el-button>
       <el-button 
-        :type="videoEnabled ? 'info' : 'danger'"
-        circle
+        :type="videoEnabled ? 'default' : 'danger'" plain
+        :title="videoEnabled ? '关闭摄像头' : '打开摄像头'"
         :aria-label="videoEnabled ? '关闭摄像头' : '打开摄像头'" @click="toggleVideo"
       >
         <el-icon><VideoCamera v-if="videoEnabled" /><Hide v-else /></el-icon>
+        <span>{{ videoEnabled ? '摄像头' : '相机已关' }}</span>
       </el-button>
       <el-button 
         type="primary"
-        circle
+        :title="isScreenSharing ? '停止共享屏幕' : '共享屏幕'"
         :aria-label="isScreenSharing ? '停止共享屏幕' : '共享屏幕'" @click="toggleScreenSharing"
       >
         <el-icon><Monitor /></el-icon>
+        <span>{{ isScreenSharing ? '停止共享' : '共享屏幕' }}</span>
       </el-button>
       <el-button 
         type="danger"
-        circle
+        title="离开会议"
         aria-label="离开会议" data-testid="leave-room" @click="leaveConference"
       >
         <el-icon><SwitchButton /></el-icon>
+        <span>离开会议</span>
       </el-button>
     </div>
   </div>
@@ -160,6 +168,7 @@ export default {
         const [{ data: room }, { data: identity }] = await Promise.all([
           getRoom(roomId.value), request.post('/sys/login/getInfo')
         ])
+        if (stopped) return
         roomName.value = room.name
         if (['CLOSED', 'ENDED'].includes(room.status)) {
           errorText.value = '会议已结束'
@@ -172,6 +181,7 @@ export default {
         await getLocalMedia()
         if (stopped) return
         await initializeSocket()
+        if (stopped) return
         window.addEventListener('beforeunload', handleBeforeUnload)
       } catch (error) {
         errorText.value = error.response?.data?.msg || '未能加入会议，请检查会议号或入会密码'
@@ -187,7 +197,7 @@ export default {
       const { data } = await admit(roomId.value, {
         password, audioEnabled: audioEnabled.value, videoEnabled: videoEnabled.value
       })
-      if (stopped) return
+      if (stopped) { release(roomId.value).catch(() => {}); return }
       host.value = data.isHost
       localPeerId.value = data.peerId
       const ws = await connectRoom(roomId.value)
@@ -600,186 +610,44 @@ export default {
 </script>
 
 <style scoped>
-.video-conference-container {
-  display: flex;
-  flex-direction: column;
-  min-height: 560px;
-  height: calc(100vh - 130px);
-  background-color: #f5f7fa;
-}
-
-.conference-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 20px;
-  background-color: #fff;
-  border-bottom: 1px solid #e6e6e6;
-}
-
-.room-info {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.conference-main {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-
-.video-grid {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  grid-auto-rows: 1fr;
-  gap: 10px;
-  padding: 10px;
-  overflow: auto;
-}
-
-.video-container {
-  position: relative;
-  background-color: #000;
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.video-container video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.peer-info {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  background-color: rgba(0, 0, 0, 0.5);
-  color: #fff;
-}
-
-.peer-status {
-  display: flex;
-  gap: 8px;
-}
-
-.conference-sidebar {
-  width: 300px;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid #e6e6e6;
-  background-color: #fff;
-}
-
-.participants-list {
-  padding: 15px;
-  border-bottom: 1px solid #e6e6e6;
-}
-
-.participants-list h3 {
-  margin-top: 0;
-  margin-bottom: 10px;
-}
-
-.participants-list ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.participants-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.participants-list li.is-local {
-  font-weight: bold;
-}
-
-.peer-controls {
-  display: flex;
-  gap: 8px;
-}
-
-.chat-panel {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 15px;
-}
-
-.chat-panel h3 {
-  margin-top: 0;
-  margin-bottom: 10px;
-}
-
-.chat-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 0;
-}
-
-.chat-message {
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background-color: #f0f0f0;
-  max-width: 80%;
-}
-
-.chat-message.is-local {
-  background-color: #e1f3ff;
-  margin-left: auto;
-}
-
-.message-sender {
-  font-weight: bold;
-  margin-bottom: 4px;
-}
-
-.message-time {
-  font-size: 12px;
-  color: #999;
-  text-align: right;
-  margin-top: 4px;
-}
-
-.chat-input {
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.conference-controls {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-  padding: 15px;
-  background-color: #fff;
-  border-top: 1px solid #e6e6e6;
-}
-
-.conference-controls .el-button {
-  width: 50px;
-  height: 50px;
-}
+.video-conference-container { display:flex;flex-direction:column;min-height:560px;height:calc(100dvh - 68px);min-width:0 }
+.conference-header,.room-title,.room-info { display:flex;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere }
+.conference-header { justify-content:space-between;padding-bottom:20px;border-bottom:1px solid var(--line) }
+.room-title .connected { color:var(--el-color-success) }
+.room-info .el-button { margin:0 }
+.conference-main { display:flex;flex:1;overflow:hidden;min-width:0;padding:22px 0 }
+.video-grid { flex:1;display:grid;min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));grid-auto-rows:1fr;gap:14px;padding-right:22px;overflow:auto }
+.video-container { position:relative;background:#18243b;border-radius:10px;min-height:170px;overflow:hidden }
+.video-container video { width:100%;height:100%;object-fit:contain }
+.placeholder { position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:72px;height:72px;border-radius:50%;color:#fff;font-size:25px;font-weight:600;background:var(--brand) }
+.peer-info { position:absolute;bottom:12px;left:12px;max-width:calc(100% - 24px);gap:8px;border-radius:6px;overflow-wrap:anywhere;display:flex;align-items:center;padding:8px 12px;background:#142039cc;color:#fff }
+.peer-status,.peer-controls { display:flex;gap:8px }
+.conference-sidebar { width:clamp(290px,28vw,350px);min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--line) }
+.participants-list { padding:0 0 12px 22px;border-bottom:1px solid var(--line);max-height:35%;overflow:auto }
+.participants-list h3,.chat-panel h3 { margin:0 0 10px }
+.participants-list ul { list-style:none;padding:0;margin:0 }
+.participants-list li { display:flex;justify-content:space-between;align-items:center;padding:8px 0;overflow-wrap:anywhere }
+.participants-list li.is-local { font-weight:600;color:var(--brand) }
+.chat-panel { flex:1;display:flex;flex-direction:column;min-height:0;padding:18px 0 0 22px }
+.chat-messages { flex:1;overflow-y:auto;padding:10px 0 }
+.chat-message { margin-bottom:10px;padding:10px 12px;border-radius:8px;background:var(--soft);max-width:88%;overflow-wrap:anywhere }
+.chat-message.is-local { background:var(--tint);margin-left:auto }
+.message-sender { font-weight:600;margin-bottom:5px }
+.message-time { font-size:12px;color:var(--slate);text-align:right;margin-top:4px }
+.chat-input { display:flex;gap:10px;margin-top:10px }
+.conference-controls { display:flex;justify-content:center;gap:12px;padding-top:18px;background:white;border-top:1px solid var(--line) }
+.conference-controls .el-button { height:42px;margin:0 }
+.conference-controls .el-icon { font-size:17px }
 @media(max-width:760px){
-  .conference-header,.conference-main { flex-direction:column; gap:10px; }
-  .conference-sidebar { width:100%; }
-  .video-grid { grid-template-columns: minmax(0,1fr); }
-  .conference-controls { padding: 10px 0; gap: 8px; }
-  .conference-controls .el-button { width: 42px; height: 42px; margin-left: 0; }
-  .room-info { overflow-wrap:anywhere; flex-wrap:wrap; }
-  .video-conference-container { height:auto; }
+  .conference-header,.conference-main { flex-direction:column;gap:14px;align-items:stretch }
+  .conference-sidebar { width:100%;border-left:0 }
+  .video-grid { grid-template-columns:minmax(0,1fr);padding:0;max-height:55vh }
+  .participants-list { max-height:180px;padding-left:0 }
+  .chat-panel { padding-left:0 }
+  .chat-messages { max-height:260px;min-height:90px }
+  .conference-controls { position:sticky;bottom:0;padding:10px 0;gap:12px;z-index:4 }
+  .conference-controls .el-button { width:46px;height:44px }
+  .conference-controls .el-icon+span { display:none }
+  .video-conference-container { height:auto }
 }
 </style>

@@ -58,6 +58,28 @@ class InventoryPostingTest {
     }
 
     @Test
+    void reservesWithoutChangingPhysicalStockAndStillPublishesANewRevision() {
+        post(Action.RESERVE, 6);
+        assertEquals(12, stock.getQuantity());
+        assertEquals(10, stock.getLockedQuantity());
+        assertEquals(2, stock.getAvailableQuantity());
+        var entry = ArgumentCaptor.forClass(InventoryLog.class);
+        verify(logs).insert(entry.capture());
+        assertEquals(0, entry.getValue().getChangeQuantity());
+        assertEquals(10, entry.getValue().getLockedAfter());
+        verify(stocks).advanceRevision(5L);
+        verify(stocks).enqueue(5L);
+    }
+
+    @Test
+    void invalidReservationsAndReleasesDoNotWriteTheLedger() {
+        assertThrows(ServiceException.class, () -> post(Action.RESERVE, 9));
+        assertThrows(ServiceException.class, () -> post(Action.RELEASE, 5));
+        verifyNoInteractions(logs);
+        verify(stocks, never()).updateById(any(Inventory.class));
+    }
+
+    @Test
     void absoluteCountPreservesReservationsAndJournalsOnlyTheDifference() {
         assertEquals(1, post(Action.STOCKTAKE, 6));
         assertEquals(6, stock.getQuantity());

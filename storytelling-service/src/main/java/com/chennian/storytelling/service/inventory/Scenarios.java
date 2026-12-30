@@ -31,10 +31,19 @@ public class Scenarios {
 
     @Transactional
     public Comparison create(long actor, Input input) {
+        return save(actor, input, baseline(input), List.of());
+    }
+
+    InventoryLedger.Replay baseline(Input input) {
         var spec = input.assumptions();
         if (spec == null || db.queryForObject("SELECT COUNT(*) FROM erp_warehouse WHERE status=1 AND id IN (?,?)",
                 Integer.class, spec.sourceId(), spec.targetId()) != 2) throw new ServiceException("请选择两个启用的仓库");
-        var replay = ledger.replay(input.productId(), input.revision());
+        return ledger.replay(input.productId(), input.revision());
+    }
+
+    // A planning run shares one verified replay across all its branches and stress variants.
+    Comparison save(long actor, Input input, InventoryLedger.Replay replay, List<Integer> quantities) {
+        var spec = input.assumptions();
         String id = UUID.randomUUID().toString();
         // V0 precedes the first receipt. Live scenarios always start today, even for slow-moving products.
         db.update("""
@@ -44,12 +53,16 @@ public class Scenarios {
                 """, id, actor, input.productId(), input.revision(), encode(spec),
                 replay.latest() == replay.revision(), input.productId(), Math.max(1, input.revision()));
         store(id, Forecast.run(replay.positions(), spec, 0));
+        for (int quantity : quantities) store(id, Forecast.run(replay.positions(), spec, quantity));
         return compare(actor, id);
     }
 
     @Transactional
     public Comparison branch(long actor, String id, int quantity) {
         Input input = input(actor, id);
+        if (db.queryForObject("SELECT run_key IS NOT NULL FROM erp_simulation WHERE id=?", Boolean.class, id)) {
+            throw new ServiceException("已保存的补货方案不能追加分支，请重新推演");
+        }
         var base = ledger.replay(input.productId(), input.revision());
         store(id, Forecast.run(base.positions(), input.assumptions(), quantity));
         return compare(actor, id);
@@ -72,7 +85,7 @@ public class Scenarios {
 
     public List<Map<String, Object>> history(long actor, long product) {
         return db.queryForList("""
-            SELECT id,revision,created_at AS createdAt FROM erp_simulation
+            SELECT id,revision,created_at AS createdAt,run_name AS name,pressure_tag AS tag FROM erp_simulation
             WHERE owner_id=? AND product_id=? ORDER BY created_at DESC LIMIT 50
             """, actor, product);
     }
@@ -106,14 +119,17 @@ public class Scenarios {
         return actuals;
     }
 
-    public void checkBranch(long actor, String branchId, long product, long revision, long source, long target, int quantity) {
-        var matches = db.queryForList("""
-            SELECT s.assumptions FROM erp_simulation s JOIN erp_simulation_branch b ON b.simulation_id=s.id
+    public String checkBranch(long actor, String branchId, long product, long revision, long source, long target, int quantity) {
+        return db.query("""
+            SELECT s.assumptions,s.run_key FROM erp_simulation s JOIN erp_simulation_branch b ON b.simulation_id=s.id
             WHERE b.id=? AND s.owner_id=? AND s.product_id=? AND s.revision=? AND b.quantity=?
-            """, String.class, branchId, actor, product, revision, quantity);
-        if (matches.isEmpty()) throw new ServiceException("推演分支与申请不匹配，请按最新库存重算");
-        var spec = decode(matches.getFirst(), Forecast.Assumptions.class);
-        if (spec.sourceId() != source || spec.targetId() != target) throw new ServiceException("调拨仓库与推演分支不匹配");
+              AND (s.pressure_tag IS NULL OR (s.pressure_tag='BASE' AND s.start_on=CURRENT_DATE))
+            """, rs -> {
+            if (!rs.next()) throw new ServiceException("推演分支与申请不匹配，请按最新库存重算");
+            var spec = decode(rs.getString(1), Forecast.Assumptions.class);
+            if (spec.sourceId() != source || spec.targetId() != target) throw new ServiceException("调拨仓库与推演分支不匹配");
+            return rs.getString(2);
+        }, branchId, actor, product, revision, quantity);
     }
 
     private Input input(long actor, String id) {

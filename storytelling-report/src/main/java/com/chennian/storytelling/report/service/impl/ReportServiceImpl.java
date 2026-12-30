@@ -221,6 +221,7 @@ public class ReportServiceImpl implements ReportService {
      */
     private List<Map<String, Object>> fetchReportData(ReportTemplate template, Map<String, Object> params) {
         String source = Objects.toString(template.getDataSourceType(), "");
+        if (TradeReports.SOURCES.contains(source)) return TradeReports.fetch(jdbc, template, params);
         String query = switch (source) {
             case "customer" -> "SELECT t.customer_code AS 编码,t.customer_name AS 客户名称,t.status AS 状态,t.create_time AS 创建日期 FROM erp_customer t";
             case "product" -> "SELECT t.product_code AS 编码,t.product_name AS 商品名称,t.sale_price AS 销售价,t.status AS 状态 FROM erp_product t";

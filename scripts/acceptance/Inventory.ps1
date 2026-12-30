@@ -19,6 +19,9 @@ function Remove-ErpFixture([string]$Code) {
     Close-ErpTestApprovals $Code
     Invoke-DevSql @"
 START TRANSACTION;
+DELETE t FROM erp_stock_trace t JOIN erp_stock_detail d ON d.id=t.detail_id JOIN erp_stock_lot l ON l.id=d.lot_id JOIN erp_product p ON p.product_id=l.product_id WHERE p.product_code='$Code';
+DELETE d FROM erp_stock_detail d JOIN erp_stock_lot l ON l.id=d.lot_id JOIN erp_product p ON p.product_id=l.product_id WHERE p.product_code='$Code';
+DELETE l FROM erp_stock_lot l JOIN erp_product p ON p.product_id=l.product_id WHERE p.product_code='$Code';
 DELETE t FROM erp_transfer_plan t JOIN erp_product p ON p.product_id=t.product_id WHERE p.product_code='$Code';
 DELETE b FROM erp_simulation_branch b JOIN erp_simulation s ON b.simulation_id=s.id JOIN erp_product p ON p.product_id=s.product_id WHERE p.product_code='$Code';
 DELETE s FROM erp_simulation s JOIN erp_product p ON p.product_id=s.product_id WHERE p.product_code='$Code';

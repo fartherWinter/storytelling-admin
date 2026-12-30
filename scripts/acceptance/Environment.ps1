@@ -1,5 +1,6 @@
 . (Join-Path $PSScriptRoot '../DevEnvironment.ps1')
-$script:LocalDirectory = Join-Path $script:ProjectRoot '.local/acceptance'
+$script:StackName = if ($script:Business) {'business'} else {'acceptance'}
+$script:LocalDirectory = Join-Path $script:ProjectRoot ".local/$script:StackName"
 $script:ReportDir = Join-Path $script:LocalDirectory 'reports'
 $script:ScreenDir = Join-Path $script:LocalDirectory 'screenshots'
 $script:PortMap = [ordered]@{ui=13000; gateway=18100; admin=18085; system=18081; workflow=18083; report=18084; api=18086; mysql=23306; redis=26379; mongo=37018; amqp=15673; management=25673}
@@ -17,13 +18,14 @@ function Initialize-Acceptance([int]$Offset=0,[switch]$ReadOnly,[switch]$Explici
         if (!$ExplicitOffset -and !$Offset) { $Offset = $previous.Offset }
         if ($Offset -ne $previous.Offset -and (Test-Path "$script:LocalDirectory/processes.json")) { throw 'Stop the current stack before changing port offset.' }
     }
+    elseif ($script:Business -and !$ExplicitOffset) { $Offset = 2000 }
     if ($Offset -lt 0 -or $Offset -gt 28000) { throw 'PortOffset must be 0..28000' }
     foreach ($name in @($script:PortMap.Keys)) {
         $script:PortMap[$name] += $Offset
         [Environment]::SetEnvironmentVariable(('STORYTELLING_'+$name.ToUpper()+'_PORT'), [string]$script:PortMap[$name], 'Process')
     }
     if (!$ReadOnly) { @{Offset=$Offset;Ports=$script:PortMap} | ConvertTo-Json | Set-Content -Encoding utf8 $path }
-    $env:COMPOSE_PROJECT_NAME = 'storytelling-acceptance'
+    $env:COMPOSE_PROJECT_NAME = "storytelling-$script:StackName"
     if ($ReadOnly) {
         $creds = Get-Content -Path "$script:LocalDirectory/credentials.json" -Encoding UTF8 -Raw | ConvertFrom-Json
         foreach ($var in 'DB','DB_ROOT','RABBITMQ','REDIS','MONGODB') {
@@ -51,8 +53,10 @@ function Initialize-Acceptance([int]$Offset=0,[switch]$ReadOnly,[switch]$Explici
     $env:ADMIN_BASE_URL = "http://127.0.0.1:$($ports.admin)"
     $env:REPORT_STORAGE_PATH = Join-Path $script:LocalDirectory 'files'
     $env:VITE_GATEWAY_URL = "http://127.0.0.1:$($ports.gateway)"
-    $env:VITE_ACCEPTANCE = 'true'
-    $env:SPRING_PROFILES_ACTIVE = 'acceptance'
+    $env:VITE_FULL_STACK = 'true'
+    $env:VITE_ACCEPTANCE = (!$script:Business).ToString().ToLowerInvariant()
+    $env:APP_MALL_SIMULATE_PAYMENT = $env:VITE_ACCEPTANCE
+    $env:SPRING_PROFILES_ACTIVE = $script:StackName
     $env:STORYTELLING_ACCEPTANCE_DIR = $script:LocalDirectory
     foreach ($name in 'admin','system','api','workflow','report') {
         [Environment]::SetEnvironmentVariable(($name.ToUpper()+'_PORT'),[string]$ports[$name],'Process')

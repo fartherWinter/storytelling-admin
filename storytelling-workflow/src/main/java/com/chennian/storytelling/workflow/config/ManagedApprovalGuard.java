@@ -17,7 +17,7 @@ import java.util.Map;
 
 /** Managed approvals must update the engine, form revisions and audit log together. */
 @Configuration
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 @RequiredArgsConstructor
 public class ManagedApprovalGuard implements WebMvcConfigurer, HandlerInterceptor {
     private final JdbcTemplate jdbc;
@@ -26,7 +26,7 @@ public class ManagedApprovalGuard implements WebMvcConfigurer, HandlerIntercepto
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns("/workflow/**")
-                .excludePathPatterns("/workflow/approval/**", "/workflow/transfer-approvals/**");
+                .excludePathPatterns("/workflow/approval/**", "/workflow/transfer-approvals/**","/workflow/trade-approvals/**");
     }
 
     @Override
@@ -38,6 +38,7 @@ public class ManagedApprovalGuard implements WebMvcConfigurer, HandlerIntercepto
         String form = vars.get("formId");
         if ("twoLevelApproval".equals(request.getParameter("processDefinitionKey"))
                 || "inventoryTransfer".equals(request.getParameter("processDefinitionKey"))
+                || "tradeReview".equals(request.getParameter("processDefinitionKey"))
                 || "twoLevelForm".equals(vars.get("templateId"))
                 || "twoLevelApproval".equals(vars.get("formDefinitionId"))
                 || (instance != null && managed(instance))
@@ -57,7 +58,8 @@ public class ManagedApprovalGuard implements WebMvcConfigurer, HandlerIntercepto
 
     private boolean managed(String instanceId) {
         return jdbc.queryForObject("select count(*) from wf_approval where instance_id=?", Long.class, instanceId) > 0
-                || jdbc.queryForObject("select count(*) from wf_transfer_approval where instance_id=?", Long.class, instanceId) > 0;
+                || jdbc.queryForObject("select count(*) from wf_transfer_approval where instance_id=?", Long.class, instanceId) > 0
+                || jdbc.queryForObject("select count(*) from wf_trade_approval where instance_id=?", Long.class, instanceId) > 0;
     }
 
     private void checkTask(HttpServletRequest request, String id) {

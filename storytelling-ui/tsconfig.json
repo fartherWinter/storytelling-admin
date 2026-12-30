@@ -4,5 +4,6 @@
     "strict": true, "skipLibCheck": true, "allowJs": true, "noEmit": true,
     "paths": { "@/*": ["./src/*"] }, "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/views/erp/Chronos.vue", "src/views/chronos/*.vue", "src/views/workflow/TransferInbox.vue"]
+  "include": ["src/**/*.ts", "src/views/erp/Chronos.vue", "src/views/erp/TableViewOptions.vue", "src/views/chronos/*.vue", "src/views/workflow/TransferInbox.vue",
+    "src/views/dashboard/index.vue", "src/views/dashboard/workbench/*.vue", "src/views/trade/*.vue", "src/views/mall/*.vue", "src/views/warehouse/*.vue", "src/views/desk/*.vue", "src/views/insights/*.vue", "src/views/operations/*.vue", "src/views/commercial/*.vue", "src/views/accounting/*.vue"]
 }

@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClientException;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.List;
 
 @RestController
 @RequestMapping("/erp")
@@ -55,7 +56,7 @@ public class ChronosController {
         return ServerResponseEntity.success(ledger.replay(productId, revision));
     }
 
-    @SaCheckPermission("erp:inventory:list")
+    @SaCheckPermission("erp:planning:run")
     @PostMapping("/simulations")
     public ServerResponseEntity<?> scenario(@RequestBody Scenarios.Input input) {
         return ServerResponseEntity.success(scenarios.create(SecurityUtils.getUserId(), input));
@@ -69,7 +70,7 @@ public class ChronosController {
 
     public record Proposal(int quantity) {}
 
-    @SaCheckPermission("erp:inventory:list")
+    @SaCheckPermission("erp:planning:run")
     @PostMapping("/simulations/{id}/branches")
     public ServerResponseEntity<?> branch(@PathVariable UUID id, @RequestBody Proposal body) {
         return ServerResponseEntity.success(scenarios.branch(SecurityUtils.getUserId(), id.toString(), body.quantity()));
@@ -85,6 +86,31 @@ public class ChronosController {
     @GetMapping("/simulations/{id}/branches/{branchId}/review")
     public ServerResponseEntity<?> review(@PathVariable UUID id, @PathVariable UUID branchId) {
         return ServerResponseEntity.success(scenarios.review(SecurityUtils.getUserId(), id.toString(), branchId.toString()));
+    }
+
+    @SaCheckPermission("erp:inventory:transfer")
+    @GetMapping("/workbench/transfers")
+    public ServerResponseEntity<?> transferQueue(@RequestHeader("token") String token,
+            @RequestParam(defaultValue="ALL") String state, @RequestParam(defaultValue="") String keyword,
+            @RequestParam(defaultValue="1") int current, @RequestParam(defaultValue="20") int size) {
+        if (size<1 || size>100 || current<1 || keyword.length()>100) throw new ServiceException("查询参数不正确");
+        long actor = SecurityUtils.getUserId();
+        String cursor = "";
+        try {
+            while (true) {
+                var ids = plans.awaiting(actor,cursor);
+                if(ids.isEmpty()) break;
+                var response = workflow.post().uri("/states").header("token",token).body(ids).retrieve().body(JsonNode.class);
+                if(response==null || !"200".equals(response.path("code").asText()) || !response.path("data").isArray())
+                    throw new ServiceException("无法读取调拨审批结果");
+                plans.updateReviews(actor,List.of(json.convertValue(response.path("data"),TransferPlans.Review[].class)));
+                cursor = ids.getLast();
+                if(ids.size()<100) break;
+            }
+        } catch(RestClientException ex) {
+            throw new ServiceException("审批服务暂时不可用，请稍后刷新");
+        }
+        return ServerResponseEntity.success(plans.page(actor,state,keyword.strip(),current,size));
     }
 
     @SaCheckPermission("erp:inventory:transfer")

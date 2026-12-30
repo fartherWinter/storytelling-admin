@@ -2,20 +2,24 @@
 [CmdletBinding()]
 param(
     [string[]]$Module = @('All'),
+    [ValidateSet('Acceptance','Business')][string]$Stack='Acceptance',
     [switch]$Resume,
     [switch]$Offline,
     [ValidateRange(0,28000)][int]$PortOffset,
     [ValidateSet('Run','Start','Test','Stop','Status')][string]$Mode='Run'
 )
 $ErrorActionPreference = 'Stop'
+$script:Business = $Stack -eq 'Business'
+if ($script:Business -and $Mode -notin 'Start','Stop','Status') { throw 'Business mode does not accept test fixtures.' }
 $selection = @($Module -split ',' | ForEach-Object { $_.Trim() })
-$script:TestModules = 'Smoke','Gateway','Authentication','Conference','ERP','Inventory','Workflow','Mall','Report','Browser'
+$script:TestModules = 'Smoke','Gateway','Authentication','Conference','ERP','Commercial','Warehouse','Operations','Accounting','Inventory','Workflow','Mall','Report','Browser','ErpBrowser'
 foreach ($extra in 'Recovery','Ledger','Experiments') {
     if ($extra -in $selection) { $script:TestModules += $extra }
 }
 $evidenceFiles = @{
     Inventory='inventory-concurrency.json'
     Mall='demand-orders.json','demand-incomplete.json'
+    ErpBrowser='erp-browser-results.json'
     Browser='browser-results.json','demand-sample.json'
     Recovery='recovery.json','recovery-concurrency.json'
     Ledger='ledger.json','ledger-1000.json','ledger-10000.json','ledger-100000.json',
@@ -45,9 +49,9 @@ try {
     if ($Mode -eq 'Status') { Get-StackStatus | Format-Table; return }
     if ($Mode -eq 'Stop') {
         Stop-Stack
-        docker compose -p storytelling-acceptance -f $script:ComposeFile stop
+        docker compose -p $env:COMPOSE_PROJECT_NAME -f $script:ComposeFile stop
         if ($LASTEXITCODE) { throw 'Docker stop failed.' }
-        Write-Host 'Acceptance stopped. Data and reports retained.'
+        Write-Host "$script:StackName stopped. Data and reports retained."
         return
     }
     $record = "$script:LocalDirectory/progress.json"
@@ -119,15 +123,28 @@ try {
                 . (Join-Path $PSScriptRoot 'acceptance/Browser.ps1')
                 . (Join-Path $PSScriptRoot 'acceptance/Ledger.ps1')
             }
-            if ($test -notin 'Gateway','Recovery','Ledger') { . (Join-Path $PSScriptRoot "acceptance/$test.ps1") }
+            if ($test -notin 'Gateway','Recovery','Ledger','Accounting') { . (Join-Path $PSScriptRoot "acceptance/$test.ps1") }
+            if ($test -in 'ERP','Browser','Warehouse','ErpBrowser') { . (Join-Path $PSScriptRoot 'acceptance/Trade.ps1') }
+            if ($test -eq 'Inventory') { . (Join-Path $PSScriptRoot 'acceptance/Planning.ps1') }
+            if ($test -eq 'Mall') { . (Join-Path $PSScriptRoot 'acceptance/MallAdmin.ps1') }
             Invoke-Stage $test {
                 if ($test -eq 'Smoke') { Invoke-SmokeChecks }
+                elseif ($test -eq 'Accounting') {
+                    & (Join-Path $PSScriptRoot 'acceptance/Accounting.ps1') -Environment acceptance
+                    Assert-Check $true 'Accounting: isolated MySQL opening, production costs, reconciliation, budget, depreciation, statements and close'
+                }
+                elseif ($test -eq 'ErpBrowser') { Test-ErpBrowser $runId }
                 elseif ($test -eq 'Browser') {
                     . (Join-Path $PSScriptRoot 'acceptance/Inventory.ps1')
                     Invoke-BrowserChecks $runId
                 } else {
                     $session = Get-AcceptanceToken
-                    try { & "Invoke-${test}Checks" $session }
+                    try {
+                        & "Invoke-${test}Checks" $session
+                        if ($test -eq 'ERP') { Test-Trade $session }
+                        if ($test -eq 'Inventory') { Test-Planning }
+                        if ($test -eq 'Mall') { Test-MallAdmin }
+                    }
                     finally { Invoke-Api /sys/login/logout POST $session | Out-Null }
                 }
             }
@@ -151,11 +168,11 @@ try {
         $logDir = [IO.Directory]::CreateDirectory("$snapshot/logs")
         Get-ChildItem "$script:LocalDirectory/logs" -File | Where-Object { $_.LastWriteTime -ge [datetime]$script:Run.started } | Copy-Item -Destination $logDir.FullName -Force
     }
-    if (!$script:Run.success) { throw 'Acceptance failed. See .local/acceptance/reports/summary.html.' }
+    if (!$script:Run.success) { throw "Startup or checks failed. See $script:LocalDirectory/reports/summary.html." }
 } finally {
     [Console]::OutputEncoding = $originalEncoding
     if ($script:RunLock) { $script:RunLock.Dispose() }
-    foreach ($var in (Get-ChildItem Env: | Where-Object Name -match '^(SPRING_|STORYTELLING_|REDIS_|RABBITMQ_|SERVER_|DB_URL$|ADMIN_|SYSTEM_PORT$|API_PORT$|WORKFLOW_PORT$|REPORT_|VITE_|SA_TOKEN_|APP_SECURITY_|COMPOSE_PROJECT_NAME$|MAVEN_OPTS$|GOTOOLCHAIN$|PYTHONUTF8$)')) {
+    foreach ($var in (Get-ChildItem Env: | Where-Object Name -match '^(APP_MALL_|SPRING_|STORYTELLING_|REDIS_|RABBITMQ_|SERVER_|DB_URL$|ADMIN_|SYSTEM_PORT$|API_PORT$|WORKFLOW_PORT$|REPORT_|VITE_|SA_TOKEN_|APP_SECURITY_|COMPOSE_PROJECT_NAME$|MAVEN_OPTS$|GOTOOLCHAIN$|PYTHONUTF8$)')) {
         if ($originalEnv.Contains($var.Name)) { [Environment]::SetEnvironmentVariable($var.Name,$originalEnv[$var.Name],'Process') }
         else { Remove-Item -LiteralPath "Env:$($var.Name)" }
     }

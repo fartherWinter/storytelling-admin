@@ -63,8 +63,8 @@ dl div:nth-child(3)::before { content:'−' }
 dl div:last-child::before { content:'=' }
 dd { margin:0; font-size:17px; font-weight:600 }
 summary, section p { padding:12px 0; line-height:22px; font-size:13px }
-summary { cursor:pointer; color:#076c62 }
-summary:focus-visible { outline:2px solid #09776f; outline-offset:2px }
+summary { cursor:pointer; color:var(--brand) }
+summary:focus-visible { outline:2px solid var(--brand); outline-offset:2px }
 summary span { display:inline-block; margin-left:14px; color:#344f66 }
 ol { list-style:none; padding:0; margin:0 }
 li { display:flex; align-items:baseline; gap:2px 8px; flex-wrap:wrap; padding:9px 0; border-top:1px solid #e6edf3 }

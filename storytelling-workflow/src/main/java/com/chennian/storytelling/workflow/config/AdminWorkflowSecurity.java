@@ -30,7 +30,7 @@ import java.util.Set;
 
 /** Only the token header is accepted. No session cookie, client identity or role header is trusted. */
 @Configuration
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 public class AdminWorkflowSecurity {
     @Bean
     SecurityFilterChain adminWorkflowChain(HttpSecurity http, @Value("${workflow.admin-base-url}") String baseUrl)
@@ -50,6 +50,12 @@ public class AdminWorkflowSecurity {
                         .requestMatchers(HttpMethod.POST, "/workflow/approval/deploy", "/workflow/approval/*/suspend",
                                 "/workflow/approval/*/resume").hasAuthority("workflow:admin")
                         .requestMatchers("/workflow/approval/**").hasAuthority("workflow:approval:use")
+                        .requestMatchers("/workflow/transfer-approvals/queue")
+                            .hasAnyAuthority("erp:inventory:transfer", "workflow:transfer:review")
+                        .requestMatchers("/workflow/trade-approvals/*/*/decision").hasAuthority("erp:trade:review")
+                        .requestMatchers(HttpMethod.POST, "/workflow/trade-approvals/*/*").hasAuthority("erp:trade:edit")
+                        .requestMatchers(HttpMethod.GET, "/workflow/trade-approvals/*/*")
+                            .hasAnyAuthority("erp:trade:review","erp:trade:edit","erp:trade:fulfill")
                         .requestMatchers("/workflow/transfer-approvals/inbox","/workflow/transfer-approvals/*/decision")
                             .hasAuthority("workflow:transfer:review")
                         .requestMatchers("/workflow/transfer-approvals/**").hasAuthority("erp:inventory:transfer")
@@ -112,6 +118,7 @@ public class AdminWorkflowSecurity {
                 permissions.add("workflow:approval:use");
                 permissions.add("erp:inventory:transfer");
                 permissions.add("workflow:transfer:review");
+                permissions.addAll(Set.of("erp:trade:review","erp:trade:edit","erp:trade:fulfill"));
             }
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(userId, null,

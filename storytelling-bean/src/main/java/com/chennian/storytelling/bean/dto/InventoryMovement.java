@@ -13,7 +13,7 @@ public record InventoryMovement(
         String type) {
 
     public enum Action {
-        IN(1), OUT(2), TRANSFER(3), STOCKTAKE(4), ADJUST(7);
+        IN(1), OUT(2), TRANSFER(3), STOCKTAKE(4), ADJUST(7), RESERVE(8), RELEASE(9);
 
         public final int code;
         Action(int code) { this.code = code; }

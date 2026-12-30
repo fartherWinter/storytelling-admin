@@ -16,7 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * @author chennian
  */
 @Configuration
-@Profile("!acceptance")
+@Profile("!acceptance & !business")
 @EnableWebSecurity
 public class WorkflowSecurityConfig {
 

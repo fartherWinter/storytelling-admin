@@ -24,6 +24,8 @@ import static com.chennian.storytelling.common.response.ServerResponseEntity.suc
 @Profile("mall-core")
 @RequestMapping("/mall")
 public class MallCoreController {
+    @org.springframework.beans.factory.annotation.Value("${app.mall.simulate-payment:false}")
+    private boolean simulatePayment;
     private final MallCoreService store;
 
     public MallCoreController(MallCoreService store) { this.store = store; }
@@ -38,12 +40,13 @@ public class MallCoreController {
 
     @PostMapping("/orders/{id}/ship")
     public ServerResponseEntity<?> ship(@PathVariable long id) {
-        MallIdentity.requireAdmin();
+        MallIdentity.staff("*:*:*"); // Compatibility path for the original administrator-only API.
         return success(store.transition(id, null, MallCoreService.Step.SHIP));
     }
 
     @PostMapping("/orders/{id}/{action:cancel|simulate-payment|receive}")
     public ServerResponseEntity<?> change(@PathVariable long id, @PathVariable String action) {
+        if ("simulate-payment".equals(action) && !simulatePayment) throw new ServiceException("当前环境不支持模拟支付");
         var step = switch (action) {
             case "cancel" -> MallCoreService.Step.CANCEL;
             case "simulate-payment" -> MallCoreService.Step.PAY;
@@ -223,15 +226,14 @@ public class MallCoreController {
 
     @PostMapping("/product-review/pending-audit")
     public ServerResponseEntity<?> pending(@RequestBody(required=false) PageParam<MallProductReview> page) {
-        MallIdentity.requireAdmin();
+        MallIdentity.staff("mall:review:manage");
         return success(store.pending(page));
     }
 
     @PutMapping("/product-review/{id}/audit")
     public ServerResponseEntity<Void> audit(@PathVariable("id") Long id, @RequestParam("status") int status,
             @RequestParam(value="auditRemark",required=false) String remark) {
-        MallIdentity.requireAdmin();
-        store.audit(id, status, remark);
+        store.audit(id, status, remark, MallIdentity.staff("mall:review:manage"));
         return success();
     }
 

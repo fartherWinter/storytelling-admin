@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="https://storytelling.local/trade">
+  <process id="tradeReview" name="采销单据审核" isExecutable="true">
+    <startEvent id="start"/>
+    <sequenceFlow id="submit" sourceRef="start" targetRef="review"/>
+    <userTask id="review" name="独立复核采销单" flowable:candidateGroups="trade-reviewers"/>
+    <sequenceFlow id="decide" sourceRef="review" targetRef="outcome"/>
+    <exclusiveGateway id="outcome" default="reject"/>
+    <sequenceFlow id="approve" sourceRef="outcome" targetRef="accepted">
+      <conditionExpression xsi:type="tFormalExpression">${approved}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="reject" sourceRef="outcome" targetRef="rejected"/>
+    <endEvent id="accepted" name="通过"/>
+    <endEvent id="rejected" name="驳回"/>
+  </process>
+</definitions>

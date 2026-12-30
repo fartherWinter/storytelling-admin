@@ -16,7 +16,7 @@ import java.io.IOException;
 import java.util.Map;
 
 @RestController
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 @RequestMapping("/workflow/approval")
 @RequiredArgsConstructor
 public class ApprovalController {

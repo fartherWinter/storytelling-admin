@@ -1,5 +1,7 @@
 # Storytelling 一键验收手册
 
+以下步骤用于带测试数据的验收环境。真实业务从[综合版首次启动](ERP_4.md)进入，使用 `Start-All.ps1 -Mode Business`，默认端口 15000。两套环境分别保存凭据、数据库、文件及报告。
+
 在仓库根目录运行以下命令。脚本等待测试结束并返回退出码；成功和失败都保留当前启动的服务，便于复查。
 
 ```powershell
@@ -13,10 +15,28 @@ pwsh -NoProfile -File ./scripts/Run-All.ps1
 | 账号 | 密码字段 | 可体验的功能 |
 |---|---|---|
 | `admin` | `AdminPassword` | 全部验收页面；可创建会议、部署审批、创建模板与导出 |
-| `operator` | `OperatorPassword` | 客户、商品、供应商；查看、加入会议 |
-| `keeper` | `KeeperPassword` | 商品查询、库存出入库、调整、盘点、调拨 |
-| `approver` | `ApproverPassword` | 审批申请、与本人相关的任务、历史和流程图 |
+| `operator` | `OperatorPassword` | 客户跟进、商品、供应商、采购需求转单、采销制单；查看、加入会议 |
+| `keeper` | `KeeperPassword` | 库存预警、采购需求、分批收发与退货、盘点、调拨、补货推演 |
+| `approver` | `ApproverPassword` | 独立审核采销单与调拨申请；与本人相关的任务、历史和流程图 |
 | `reader` | `ReaderPassword` | 只读报表；本人没有生成记录时列表为空 |
+| `finance` | `FinancePassword` | 应收、应付、退款、逾期筛选及部分核销 |
+| `manager` | `ManagerPassword` | 只读经营趋势、预警、采销与往来、商城分析和报表 |
+| `mallops` | `MallopsPassword` | 商品与规格、履约发货、售后验收、评价与库存对账 |
+
+## 从工作台开始
+
+点顶部指标切换任务。电脑上点击任务行或用 ↑ / ↓ 选行，右侧显示详情；手机上点开任务，再点「返回」回到原搜索结果。客户、供应商、商品及桌面库存列表的「视图」可隐藏列，选择「保存筛选」后下次用「应用筛选」取回条件。「还原」清除该页的个人设置。
+
+| 独立体验 | 路径 | 如何核对结果 |
+|---|---|---|
+| 工作台 | `keeper` 搜 `DEMO-NB-015`，选 B 仓 | 对照右侧各仓可用量。预警包含当前生效映射指向的未建仓位；库存管理仅统计已存在的库存行。 |
+| [进销存与往来](TRADE.md) | `operator` 先建供应商或客户，再建采购或销售单。`approver` 审核，`keeper` 分批收发，`finance` 核销 | 只按实际收发计入应付或应收。未收发时净销售额和应收应付为 0。 |
+| [多商品补货](PLANNING.md) | `keeper` 从 B 仓预警「推演补货方案」，手填需求或读取海蓝规格实付 | 核对七天缺货量及估算费用。只做推演不会改库存。 |
+| [商城运营](MALL_OPERATIONS.md) | `mallops` 搜 `DEMO-P16-1` 查看订单及运单，再打开「库存对账」 | 可核对商城余额与 ERP 可用量差异，商城履约不会再次扣减 ERP 库存。 |
+
+4.0 专项：`pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'Commercial,Warehouse,Operations,Accounting,ErpBrowser'`。`Warehouse` 同时验证工作台和经营推演；`Accounting` 新建临时 MySQL 库，独立验证开账、成本、过账与结账，不会启用主库账套。`ErpBrowser` 的新页面清单、截图和错误记录位于 `reports/erp-browser-results.json`。阶段内的账号、步骤、数值见[实施规格](ERP_4.md)。
+
+独立复测依次选 `-Module ERP`、`-Module Inventory`、`-Module Mall`；跨岗位交互选 `-Module Browser`。
 
 用两个独立浏览器会话体验[经营时间机](CHRONOS.md)：`keeper` 或 `admin` 选择演示商品推演并提审，`approver` 在「调拨审核」通过，原申请人确认执行。两位商城买家走[本地短信投递与 API](API_CONTRACT.md)，不从后台表单登录。会议的自动化测试使用浏览器虚拟采集设备，真人体验需授予浏览器麦克风与摄像头权限。
 
@@ -41,7 +61,7 @@ pwsh -NoProfile -File ./scripts/Get-Status.ps1
 pwsh -NoProfile -File ./scripts/Stop-All.ps1
 ```
 
-`Run-All` 和 `Test-All` 默认 `-Module All`，可选 `Smoke,Gateway,Authentication,Conference,ERP,Inventory,Workflow,Mall,Report,Browser`。传多个名称时用一个逗号分隔的字符串。`Workflow` 会重启专属工作流进程验证恢复，`Smoke` 会注销自己的管理员会话；请等脚本结束再进行手工操作。
+`Run-All` 和 `Test-All` 默认 `-Module All`，可选 `Smoke,Gateway,Authentication,Conference,ERP,Commercial,Warehouse,Operations,Accounting,Inventory,Workflow,Mall,Report,Browser,ErpBrowser`。传多个名称时用一个逗号分隔的字符串。`Workflow` 会重启专属工作流进程验证恢复，`Smoke` 会注销自己的管理员会话；请等脚本结束再进行手工操作。
 
 `Recovery`、`Ledger`、`Experiments` 要显式选择。仅 `Experiments` 需要本机 Python 和 Go（本次用 Python 3.12、Go 1.26），均只用标准库，期间会分别重启验收 Admin。`Mall` 和 `Browser` 调用本地 Java 回测类，首次使用请先构建。一起执行时 `Browser` 会直接导入 `Mall` 生成的实付快照。详见[实验记录](EXPERIMENTS.md)。
 

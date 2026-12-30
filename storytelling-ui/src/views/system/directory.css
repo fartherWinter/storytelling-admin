@@ -1,0 +1,26 @@
+.directory header { display:flex;align-items:center;justify-content:space-between;margin-bottom:22px }
+.directory h2 { margin:0 }
+.directory .filters { display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:0 0 14px }
+.app-main .directory .filters .el-form-item { width:185px;margin:0 }
+.directory .filters .el-button+.el-button { margin-left:0 }
+.directory .el-pagination { margin-top:18px;justify-content:end }
+.directory .status-chip.enabled { color:var(--el-color-success) }
+.directory .identity { color:var(--ink);font-weight:600;overflow-wrap:anywhere }
+.directory .subline { display:block;font-size:13px;font-weight:400;color:var(--slate);line-height:1.5;overflow-wrap:anywhere }
+.directory .compact-info { display:grid;gap:2px;min-width:0;margin-top:4px }
+.directory .el-tree { width:100%;max-height:270px;overflow:auto;border:1px solid var(--line);border-radius:7px;padding:8px }
+.directory .el-button.is-link { font-size:13px }
+.directory .el-dialog .el-form-item:last-child { margin:24px 0 0 }
+.directory .el-dialog .el-form-item:last-child .el-form-item__content { flex-direction:row-reverse;gap:10px }
+.directory .el-dialog .el-button+.el-button { margin-left:0 }
+@media(max-width:1030px){
+  .directory .el-table td:last-child .cell { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px 10px }
+  .directory .el-table td:last-child .el-button { margin:0;min-height:29px }
+  .directory .el-table td:last-child .el-button+.el-button { margin:0 }
+}
+@media(max-width:650px){
+  .app-main .directory .filters .el-form-item { flex:1 1 42%;min-width:0 }
+  .app-main .users .filters .el-form-item:first-child { flex-basis:100% }
+  .directory .el-pagination { justify-content:start }
+  .directory .el-pagination .number { min-width:28px }
+}

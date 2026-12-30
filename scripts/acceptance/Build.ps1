@@ -64,16 +64,29 @@ function Invoke-BackendBuild {
 function Invoke-FrontendBuild {
     $log = "$script:LocalDirectory/logs"
     Stop-AcceptanceApp ui
-    Push-Location "$script:ProjectRoot/storytelling-ui"
+    $uiRoot = Join-Path $script:ProjectRoot 'storytelling-ui'
+    if ($script:Business) {
+        # Use an independent dependency tree so npm ci cannot disrupt a running acceptance Vite server.
+        $uiBuild = Join-Path $script:LocalDirectory 'ui'
+        [void][IO.Directory]::CreateDirectory($uiBuild)
+        Copy-Item -Path "$uiRoot/package*.json","$uiRoot/vite.config.js" -Destination $uiBuild -Force
+        Push-Location $uiBuild
+    } else { Push-Location $uiRoot }
     try {
         Write-Host 'npm ci and Vite production build ...'
         $npmArgs = @('ci','--prefer-offline','--no-audit','--no-fund')
         if ($Offline) { $npmArgs += '--offline' }
         & npm.cmd @npmArgs 2>&1 | Set-Content -Path "$log/npm-ci.log" -Encoding UTF8
         if ($LASTEXITCODE) { throw 'npm ci failed: see logs/npm-ci.log.' }
+        if ($script:Business) {
+            $sources = Join-Path $script:LocalDirectory "ui/$($script:Run.id)"
+            [void][IO.Directory]::CreateDirectory($sources)
+            Copy-Item -LiteralPath "$uiRoot/src","$uiRoot/public","$uiRoot/tsconfig.json","$uiRoot/index.html","$uiRoot/package.json","$uiRoot/vite.config.js" -Destination $sources -Recurse
+            Set-Location $sources
+        }
         & npm.cmd run build -- --outDir "$script:LocalDirectory/dist" --emptyOutDir 2>&1 | Set-Content -Path "$log/vite-build.log" -Encoding UTF8
         if ($LASTEXITCODE) { throw 'UI build failed: see logs/vite-build.log.' }
-        if ('Browser' -in $selected -and !$Offline -and !$env:PLAYWRIGHT_CHANNEL) {
+        if (('Browser' -in $selected -or 'ErpBrowser' -in $selected) -and !$Offline -and !$env:PLAYWRIGHT_CHANNEL) {
             & node node_modules/playwright/cli.js install chromium 2>&1 | Set-Content -Path "$log/playwright-install.log" -Encoding UTF8
             if ($LASTEXITCODE) { throw 'Browser setup failed: see logs/playwright-install.log.' }
         }

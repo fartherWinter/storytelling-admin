@@ -1,4 +1,6 @@
 #requires -Version 7.4
-param()
+param([ValidateSet('Acceptance','Business')][string]$Mode='Acceptance')
 $ErrorActionPreference = 'Stop'
-& (Join-Path $PSScriptRoot 'Run-All.ps1') -Mode Stop @PSBoundParameters
+$options = @{} + $PSBoundParameters
+$options.Remove('Mode')
+& (Join-Path $PSScriptRoot 'Run-All.ps1') -Mode Stop -Stack $Mode @options

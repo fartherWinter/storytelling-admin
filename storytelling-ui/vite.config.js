@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     port: 3000,
-    proxy: process.env.VITE_ACCEPTANCE === 'true' ? {
+    proxy: process.env.VITE_FULL_STACK === 'true' ? {
       '/api': {target: process.env.VITE_GATEWAY_URL || 'http://127.0.0.1:18100', ws: true, changeOrigin: true}
     } : {
       '/api/conference': {

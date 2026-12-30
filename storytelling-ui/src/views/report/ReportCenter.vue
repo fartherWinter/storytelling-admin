@@ -156,7 +156,7 @@ export default {
   name: 'ReportCenter',
   components: { ReportWorkspace },
   setup() {
-    const independent = import.meta.env.VITE_ACCEPTANCE === 'true'
+    const independent = import.meta.env.VITE_FULL_STACK === 'true'
     if (independent) return { independent }
     // 报表表单数据
     const reportForm = reactive({

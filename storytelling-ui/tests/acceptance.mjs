@@ -12,7 +12,7 @@ if (new URL(baseURL).hostname !== '127.0.0.1' || process.env.COMPOSE_PROJECT_NAM
 }
 const viewports = [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 390, height: 844 }]
 const pages = [
-  ['dashboard', 'dashboard/index', '.chronos h2'],
+  ['dashboard', 'dashboard/index', '[data-testid=workbench] .task-rows'],
   ['users', 'system/users', '.users .el-table'],
   ['roles', 'system/roles', '.roles .el-table'],
   ['conference', 'conference/create', '.meeting-hub'],
@@ -21,16 +21,27 @@ const pages = [
   ['product', 'erp/product', '[data-testid=product-table]'],
   ['inventory', 'erp/inventory', '[data-testid=stock-table]'],
   ['chronos', 'erp/chronos', '[data-testid=chronos]'],
+  ['planning','erp/planning','[data-testid=planning]'],
+  ['purchases','trade/purchases','[data-testid=purchase-orders]'],
+  ['sales','trade/sales','[data-testid=sales-orders]'],
+  ['settlements','trade/settlements','[data-testid=settlements]'],
+  ['mall','mall/operations','[data-testid=mall-orders]'],
   ['transfers', 'workflow/transfers', '.inbox h2'],
   ['workflow', 'workflow/admin', '.approval-desk h2'],
   ['report', 'report/center', '[data-testid=report-records]']
 ]
 const results = { runId, baseURL, viewports, checks: [], screenshots: [], errors: [], warnings: [], passed: false }
 const selected = name => !only.length || only.includes(name)
-const output = join(reportDir, ledger ? `ledger-browser-${ledger.size}.json` : 'browser-results.json')
+const erpPagesOnly = only.length === 1 && only[0] === 'erp-pages'
+const output = join(reportDir, ledger ? `ledger-browser-${ledger.size}.json` :
+  erpPagesOnly ? 'erp-browser-results.json' : 'browser-results.json')
 await Promise.all([mkdir(reportDir, { recursive: true }), mkdir(screenDir, { recursive: true })])
+const machineChrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const binary = !process.env.PLAYWRIGHT_CHANNEL && !existsSync(chromium.executablePath()) && existsSync(machineChrome)
+  ? {executablePath: machineChrome}
+  : {channel: process.env.PLAYWRIGHT_CHANNEL || (existsSync(chromium.executablePath()) ? 'chromium' : 'chrome')}
 const browser = await chromium.launch({
-  channel: process.env.PLAYWRIGHT_CHANNEL || (existsSync(chromium.executablePath()) ? 'chromium' : 'chrome'),
+  ...binary,
   headless: true,
   args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
 })
@@ -66,6 +77,7 @@ async function verifyPage(page, path, selector) {
 }
 
 async function login(name) {
+  if (accounts.has(name) && !accounts.get(name).isClosed()) return accounts.get(name)
   const context = await browser.newContext({
     baseURL, locale: 'zh-CN', acceptDownloads: true, viewport: viewports[0], permissions: ['camera', 'microphone']
   })
@@ -85,7 +97,7 @@ async function login(name) {
   const challenge = page.waitForResponse(r => r.url().endsWith('/sys/login/captchaImage'))
   await page.goto('/#/login')
   await verifyPage(page, 'login', '.captcha-image')
-  if (name === 'admin') {
+  if (name === 'admin' && !erpPagesOnly) {
     for (const size of (selected('layouts') ? viewports : [viewports[0]])) {
       await page.setViewportSize(size)
       await capture(page, 'login')
@@ -110,13 +122,21 @@ async function login(name) {
 }
 
 async function restricted() {
-  for (const [name, allowed, selector] of [
-    ['operator', 'erp/customer', '[data-testid=customer-totals]'],
-    ['keeper', 'erp/inventory', '[data-testid=stock-table]'],
-    ['approver', 'workflow/admin', '.approval-desk h2'],
-    ['reader', 'report/center', '[data-testid=report-records]']
+  for (const [name, allowed, selector, queue] of [
+    ['operator', 'erp/customer', '[data-testid=customer-totals]', '客户跟进'],
+    ['keeper', 'erp/inventory', '[data-testid=stock-table]', '库存预警'],
+    ['approver', 'workflow/admin', '.approval-desk h2', '调拨待审'],
+    ['reader', 'report/center', '[data-testid=report-records]', '仓库动向'],
+    ['finance','trade/settlements','[data-testid=settlements]', '逾期未结'],
+    ['manager','erp/planning','[data-testid=planning]', '近七日净销售'],
+    ['mallops','mall/operations','[data-testid=mall-operations]', '待处理售后']
   ]) {
     const page = accounts.get(name) || await login(name)
+    await page.goto('/#/dashboard/index')
+    await verifyPage(page,'dashboard/index','.desk-tabs')
+    await page.locator('.desk-tabs button').filter({hasText:queue}).first().waitFor()
+    await page.locator(`nav a[href="#/${allowed}"]`).first().waitFor()
+    await capture(page,`home-${name}`)
     await page.goto(`/#/${allowed}`)
     await verifyPage(page, allowed, selector)
     if (name === 'reader') assert.equal(await page.getByRole('button', { name: '生成报表' }).count(), 0)
@@ -127,6 +147,42 @@ async function restricted() {
     assert.equal(await page.locator('.users').count(), 0)
     record(`${name} allowed ${allowed}, denied system/users`)
   }
+}
+
+async function workbench() {
+  const page=await login('keeper')
+  await page.goto('/#/dashboard/index')
+  const search=page.getByPlaceholder('搜索商品名称或编码')
+  await search.fill('DEMO-NB-015')
+  await search.press('Enter')
+  const row=page.locator('button.task-grid').filter({hasText:'DEMO-NB-015'}).filter({hasText:'B 仓'})
+  await row.waitFor()
+  await page.getByTestId('task-detail').locator('.position').first().waitFor()
+  await page.setViewportSize({width:1344,height:800})
+  await search.fill('')
+  await search.press('Enter')
+  await page.locator('button.task-grid').nth(2).waitFor()
+  await search.blur()
+  await page.mouse.move(1,1)
+  await page.locator('.el-message:visible').first().waitFor({state:'hidden'})
+  await capture(page,'workbench')
+  await page.setViewportSize(viewports[2])
+  await search.fill('DEMO-NB-015')
+  await search.press('Enter')
+  await row.click()
+  await page.getByTestId('task-detail').locator('.position').first().waitFor()
+  await capture(page,'stock-detail')
+  await page.getByRole('button',{name:/返回库存预警/}).click()
+  assert.equal(await search.inputValue(),'DEMO-NB-015')
+  await row.click()
+  await page.getByRole('button',{name:'推演补货方案'}).click()
+  await page.getByTestId('planning').waitFor()
+  await page.setViewportSize(viewports[0])
+  await page.goto('/#/dashboard/index')
+  await page.getByRole('button',{name:/新建入库/}).click()
+  await page.getByTestId('business-no').waitFor()
+  await page.keyboard.press('Escape')
+  record('Keeper alert search, mobile detail, return, planning and receipt navigation')
 }
 
 async function layouts(page) {
@@ -146,22 +202,29 @@ async function layouts(page) {
 let phase = 'login'
 try {
   const page = await login(ledger ? 'keeper' : 'admin')
+  if (erpPagesOnly) {
+    phase = 'erp-pages'
+    const { checkNewPages } = await import('./erp-pages.mjs')
+    results.pages = await checkNewPages(page, viewports, capture, record)
+  }
   if (ledger) {
     phase = 'ledger'
     const { checkLedger } = await import('./ledger.mjs')
     await checkLedger(page, ledger, reportDir)
     record(`Ledger V${ledger.size} balances and worker memory`)
   }
-  for (const name of ['system', 'conference', 'erp', 'workflow', 'report', 'roles', 'layouts']) {
+  for (const name of ['workbench', 'system', 'conference', 'erp', 'workflow', 'report', 'trade', 'planning', 'mall', 'roles', 'layouts']) {
     if (!selected(name)) continue
     phase = name
     if (name === 'roles') await restricted()
+    else if (name === 'workbench') await workbench()
     else if (name === 'layouts') await layouts(page)
     else {
       const scenario = await import(`./${name}.mjs`)
-      const run = scenario[`check${name[0].toUpperCase()}${name.slice(1)}`]
+      const run = scenario.run ?? scenario[`check${name[0].toUpperCase()}${name.slice(1)}`]
       if (name === 'conference') await run(page, runId, await login('operator'), capture)
       else if (name === 'erp') await run(page, runId, await login('approver'), capture, viewports, reportDir)
+      else if (['trade','planning','mall'].includes(name)) await run(page,runId,login,capture)
       else await run(page, runId)
       await capture(page, `after-${name}`)
     }

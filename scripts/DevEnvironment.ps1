@@ -34,8 +34,8 @@ function Initialize-DevEnvironment([switch]$Acceptance) {
         [System.IO.File]::WriteAllText($credentialsPath, ($script:DevCredentials | ConvertTo-Json),
             [System.Text.UTF8Encoding]::new($false))
     }
-    if ($Acceptance) {
-        foreach ($account in 'Operator','Keeper','Approver','Reader') {
+    if ($Acceptance -and !$script:Business) {
+        foreach ($account in 'Operator','Keeper','Approver','Reader','Finance','Manager','Mallops') {
             if (!$script:DevCredentials."${account}Password") {
                 $script:DevCredentials | Add-Member -NotePropertyName "${account}Password" -NotePropertyValue (New-LocalSecret).Substring(0,18)
             }
@@ -80,7 +80,12 @@ function Update-DevDatabase([switch]$Acceptance) {
     $files = Get-ChildItem -LiteralPath (Join-Path $script:ProjectRoot 'dev/database') -Filter 'V*.sql' | Sort-Object Name
     foreach ($file in $files) {
         if (!$Acceptance -and $file.Name -notmatch '^V00[124]__') { continue }
-        $db = if ($file.Name -match '^V(007|014)__') {'storytelling_workflow'} else {'storytelling'}
+        if ($Acceptance -and $script:Business) {
+            if ($file.Name -match '^V022__') { continue }
+            $baseline = Join-Path $script:ProjectRoot "dev/business/$($file.Name)"
+            if (Test-Path -LiteralPath $baseline) { $file = Get-Item -LiteralPath $baseline }
+        }
+        $db = if ($file.Name -match '^V(007|014|018)__') {'storytelling_workflow'} else {'storytelling'}
         if ($file.Name -notmatch '^V[0-9]+__[a-zA-Z0-9_]+[.]sql$') { throw 'Invalid migration name' }
         Invoke-DevSql 'CREATE TABLE IF NOT EXISTS dev_schema_version (version VARCHAR(150) PRIMARY KEY, checksum CHAR(64) NOT NULL, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);' $db | Out-Null
         $checksum = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()

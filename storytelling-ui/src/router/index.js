@@ -10,7 +10,10 @@ import Layout from '@/layout/index.vue'
 import conferenceRoutes from './conference'
 
 // 路由配置
+// Each domain supplies its own page definitions. Unknown server menu paths never become routes.
+export const businessPages = Object.values(import.meta.glob('../views/*/routes.ts', {eager:true,import:'default'})).flat()
 const routes = [
+    {path:'/business',component:Layout,children:businessPages.map(({path,title,component})=>({path,component,meta:{title}}))},
     {
         path: '/login',
         name: 'ErpLogin',
@@ -34,7 +37,7 @@ const routes = [
                 path: 'dashboard/index',
                 name: 'DashboardIndex',
                 component: () => import('@/views/dashboard/index.vue'),
-                meta: {title: '首页概览', icon: 'home'}
+                meta: {title: '我的工作台', icon: 'home'}
             },
             {
                 path: 'dashboard/data-visualization',
@@ -155,6 +158,7 @@ const routes = [
         name: 'ERP',
         meta: {title: 'ERP管理', icon: 'Box'},
         children: [
+            { path: 'planning', name: 'Planning', component: () => import('@/views/erp/Chronos.vue'), meta: {title:'补货中心'} },
             { path: 'chronos', name: 'Chronos', component: () => import('@/views/erp/Chronos.vue'), meta: {title:'经营时间机'} },
             {
                 path: 'customer',
@@ -183,6 +187,20 @@ const routes = [
         ]
     },
 
+    {
+        path: '/trade', component: Layout, redirect: '/trade/purchases',
+        children: [
+            { path: 'purchases', component: () => import('@/views/trade/Purchases.vue'), meta: {title: '采购管理'} },
+            { path: 'sales', component: () => import('@/views/trade/Sales.vue'), meta: {title: '销售管理'} },
+            { path: 'settlements', component: () => import('@/views/trade/Settlements.vue'), meta: {title: '往来对账'} }
+        ]
+    },
+    {
+        path: '/mall', component: Layout, redirect: '/mall/operations',
+        children: [
+            { path: 'operations', component: () => import('@/views/mall/Operations.vue'), meta: {title: '商城运营'} }
+        ]
+    },
     // 报表中心
     {
         path: '/report',
@@ -253,7 +271,13 @@ const router = createRouter({
     routes
 })
 
-const access = {
+export const access = {
+    ...Object.fromEntries(businessPages.map(page=>[page.path,[page.permission]])),
+    '/erp/planning': ['erp:inventory:list'],
+    '/trade/purchases': ['erp:purchase:list'],
+    '/trade/sales': ['erp:sales:list'],
+    '/trade/settlements': ['erp:settlement:list'],
+    '/mall/operations': ['mall:operations:view'],
     '/erp/chronos': ['erp:inventory:list'],
     '/workflow/transfers': ['workflow:transfer:review'],
     '/erp/customer': ['erp:customer:list'],
@@ -274,23 +298,28 @@ router.beforeEach(async to => {
         return to.path === '/login' || '/login'
     }
     if (to.path === '/login') return '/'
-    if (import.meta.env.VITE_ACCEPTANCE !== 'true') return true
+    if (import.meta.env.VITE_FULL_STACK !== 'true') {
+        if (businessPages.some(p=>p.path===to.path) || /^\/(mall|trade)\/|^\/erp\/planning/.test(to.path)) return '/forbidden'
+        return true
+    }
     try {
         const { data } = await request.post('/sys/login/getInfo')
         setPermissions(data.permission)
         to.meta.displayName = data.user.nickName || data.user.userName
+        to.meta.grants = [...data.permission].sort().join()
+        to.meta.roles = data.roles
+        to.meta.userId = data.user.userId
     } catch {
         setPermissions([])
         removeToken()
         return '/login'
     }
     if (to.path === '/forbidden') return true
-    if (to.path === '/dashboard/index') {
-        if (to.redirectedFrom?.path === '/' && can('erp:inventory:list')) return '/erp/chronos'
-        return true
-    }
+    if (to.path === '/dashboard/index') return true
     const required = to.name === 'VideoConference' ? ['conference:room:join'] : access[to.path]
     return required?.some(can) || '/forbidden'
 })
+
+router.afterEach(to => { document.title = `${to.meta.title || '经营管理'} · Chronos` })
 
 export default router

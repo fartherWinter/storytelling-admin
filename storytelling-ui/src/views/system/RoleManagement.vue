@@ -1,27 +1,34 @@
 <template>
-  <main class="roles">
+  <main class="roles directory">
     <header><h2>角色管理</h2>
-      <el-button v-if="can('system:role:add')" type="primary" @click="open()">新增角色</el-button>
+      <el-button v-if="can('system:role:add')" type="primary" @click="open()"><el-icon><Plus/></el-icon>新增角色</el-button>
     </header>
     <el-card shadow="never">
       <el-form inline class="filters" @submit.prevent="search">
-        <el-form-item><el-input v-model.trim="filters.roleName" placeholder="角色名称" clearable data-testid="role-search" /></el-form-item>
-        <el-form-item><el-select v-model="filters.status" placeholder="全部状态" clearable>
+        <el-form-item><el-input v-model.trim="filters.roleName" placeholder="角色名称" aria-label="角色名称" clearable data-testid="role-search" /></el-form-item>
+        <el-form-item><el-select v-model="filters.status" placeholder="全部状态" aria-label="角色状态" clearable>
           <el-option label="启用" value="0" /><el-option label="禁用" value="1" />
         </el-select></el-form-item>
-        <el-button type="primary" native-type="submit">查询</el-button>
-        <el-button @click="reset">重置</el-button>
+        <el-button native-type="submit">查询</el-button>
+        <el-button text @click="reset">重置</el-button>
       </el-form>
       <el-table v-loading="loading" :data="rows" row-key="roleId" empty-text="未找到角色">
-        <el-table-column prop="roleName" label="角色名称" min-width="145" />
-        <el-table-column prop="roleKey" label="角色标识" min-width="145" />
-        <el-table-column prop="roleSort" label="排序" width="85" />
-        <el-table-column label="数据范围" min-width="140"><template #default="{ row }">{{ scopes[row.dataScope] }}</template></el-table-column>
-        <el-table-column label="状态" width="95"><template #default="{ row }">
-          <el-tag :type="row.status === '0' ? 'success' : 'info'">{{ row.status === '0' ? '启用' : '禁用' }}</el-tag>
+        <el-table-column label="角色名称 / 标识" min-width="145"><template #default="{row}">
+          <span class="identity">{{ row.roleName }}</span><span class="subline">{{ row.roleKey }}</span>
+          <div class="compact-info" v-if="compact">
+            <span class="subline">{{ scopes[row.dataScope] }} · 排序 {{ row.roleSort }}</span>
+            <span class="status-chip" :class="{enabled:row.status==='0'}">{{ row.status==='0'?'启用':'禁用' }}</span>
+          </div>
         </template></el-table-column>
-        <el-table-column label="操作" width="195" fixed="right"><template #default="{ row }">
-          <span v-if="Number(row.roleId) === 1">内置管理员</span>
+        <template v-if="!compact">
+          <el-table-column prop="roleSort" label="排序" width="85" />
+          <el-table-column label="数据范围" min-width="140"><template #default="{ row }">{{ scopes[row.dataScope] }}</template></el-table-column>
+          <el-table-column label="状态" width="95"><template #default="{ row }">
+            <span class="status-chip" :class="{enabled:row.status==='0'}">{{ row.status==='0'?'启用':'禁用' }}</span>
+          </template></el-table-column>
+        </template>
+        <el-table-column label="操作" :align="compact?'right':'left'" :width="compact?130:195"><template #default="{ row }">
+          <span v-if="Number(row.roleId) === 1" class="muted">内置管理员</span>
           <template v-else>
             <el-button v-if="can('system:role:edit') && can('system:role:query')" link type="primary" @click="open(row)">编辑</el-button>
             <el-button v-if="can('system:role:edit')" link type="primary" @click="toggle(row)">{{ row.status === '0' ? '禁用' : '启用' }}</el-button>
@@ -31,7 +38,7 @@
           </template>
         </template></el-table-column>
       </el-table>
-      <el-pagination v-model:current-page="filters.current" :page-size="filters.size" :total="total" layout="total, prev, pager, next" @current-change="load" />
+      <el-pagination v-model:current-page="filters.current" :page-size="filters.size" :total="total" :pager-count="compact?5:7" layout="total, prev, pager, next" @current-change="load" />
     </el-card>
     <el-dialog v-model="visible" :title="form.roleId ? '编辑角色' : '新增角色'" width="min(540px, 94vw)" destroy-on-close>
       <el-form label-width="90px" @submit.prevent="save">
@@ -45,7 +52,9 @@
           <el-tree-select v-model="form.deptIds" :data="depts" node-key="id" multiple show-checkbox check-strictly />
         </el-form-item>
         <el-form-item v-if="can('system:menu:list')" label="菜单权限">
-          <el-tree ref="menuTree" :data="menus" :default-checked-keys="checked" :default-expanded-keys="checked" show-checkbox node-key="id" data-testid="role-menus" />
+          <span class="muted">勾选页面仅授予查看权限。取消上级菜单会移除下级权限。</span>
+          <el-tree ref="menuTree" :data="menus" :default-checked-keys="checked" :default-expanded-keys="checked"
+            show-checkbox check-strictly node-key="id" data-testid="role-menus" @check="checkMenu" />
         </el-form-item>
         <el-form-item><el-button type="primary" native-type="submit" :loading="saving">保存角色</el-button><el-button @click="visible = false">取消</el-button></el-form-item>
       </el-form>
@@ -57,8 +66,10 @@
 import { reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { can } from '@/utils/permission'
+import { useCompactDirectory } from './directory'
 import { getRolePage, getRoleInfo, getRoleMenus, getRoleDepts, addRole, updateRole, deleteRole, changeRoleStatus, getMenuTree } from '@/api/system'
 
+const compact = useCompactDirectory()
 const scopes = { 1: '全部数据', 2: '指定部门', 3: '本部门', 4: '本部门及下级', 5: '仅本人' }
 const filters = reactive({ current: 1, size: 10, roleName: '', status: undefined })
 const rows = ref([]), total = ref(0), loading = ref(false)
@@ -76,6 +87,27 @@ function search() { filters.current = 1; return load() }
 function reset() { filters.roleName = ''; filters.status = undefined; return search() }
 watch(() => can('system:role:list'), allowed => { if (allowed) load() }, { immediate: true })
 
+// The role API omits ancestors of selected nodes. Restore the path, never its siblings or actions.
+function menuPaths(keys, removedId) {
+  const selected = new Set(keys.map(String))
+  const result = []
+  function visit(node) {
+    if (node.id === removedId) return false
+    let included = selected.has(String(node.id))
+    for (const child of node.children || []) {
+      if (visit(child)) included = true
+    }
+    if (included) result.push(node.id)
+    return included
+  }
+  menus.value.forEach(visit)
+  return result
+}
+function checkMenu({ id }, { checkedKeys }) {
+  const removedId = checkedKeys.includes(id) ? undefined : id
+  menuTree.value.setCheckedKeys(menuPaths(checkedKeys, removedId))
+}
+
 async function open(row) {
   const id = row?.roleId
   const [detail, menu, dept] = await Promise.all([
@@ -87,7 +119,7 @@ async function open(row) {
   form.value = { roleId: id, roleName, roleKey, roleSort, dataScope, deptIds: dept?.data?.checkedKeys }
   depts.value = dept?.data?.depts || []
   menus.value = menu?.data?.menus || menu?.data || []
-  checked.value = menu?.data?.checkedKeys || []
+  checked.value = menuPaths(menu?.data?.checkedKeys || [])
   visible.value = true
 }
 async function save() {
@@ -95,7 +127,7 @@ async function save() {
   if (!data.roleName || !data.roleKey) return ElMessage.warning('请填写角色名称和标识')
   if (data.dataScope !== '2') data.deptIds = []
   else if (data.deptIds?.length === 0) return ElMessage.warning('请至少选择一个部门')
-  if (menuTree.value) data.menuIds = [...menuTree.value.getHalfCheckedKeys(), ...menuTree.value.getCheckedKeys()]
+  if (menuTree.value) data.menuIds = menuTree.value.getCheckedKeys()
   saving.value = true
   try {
     if (data.roleId) await updateRole(data)
@@ -115,12 +147,3 @@ async function remove({ roleId }) {
   await load()
 }
 </script>
-
-<style scoped>
-.roles { padding: 20px; }
-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
-h2 { margin: 0; }
-.filters .el-form-item { width: 182px; margin-right: 12px; }
-.el-tree { width: 100%; max-height: 240px; overflow: auto; border: 1px solid var(--el-border-color); border-radius: 4px; padding: 6px; }
-.el-pagination { margin-top: 18px; justify-content: end; }
-</style>

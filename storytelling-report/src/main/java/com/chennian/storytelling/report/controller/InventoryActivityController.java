@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@Profile("acceptance")
+@Profile({"acceptance", "business"})
 @RequiredArgsConstructor
 public class InventoryActivityController {
     private final InventoryProjection projection;

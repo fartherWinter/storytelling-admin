@@ -1,5 +1,7 @@
 # 本地联调 API 契约
 
+[4.0 菜单与接口索引](ERP_4.md)覆盖工作台、仓储与经营推演；[销售采购](ERP_COMMERCIAL.md)、[财务](ERP_ACCOUNTING.md)、[生产与项目](ERP_OPERATIONS.md)列出其余接口与验收样例。Business 通过 `http://127.0.0.1:20100/api` 提供同一组管理端接口，买家模拟支付与本地短信只在验收环境使用。
+
 本文描述 `acceptance` 环境通过 [Gateway 路由](../gateway/src/main/resources/application-acceptance.yml) 接入的业务流程。默认 HTTP 根地址为 `http://127.0.0.1:18100/api`，以下路径均接在此地址后；例如 `POST /erp/customer/page` 实际请求 `/api/erp/customer/page`。启用端口偏移后以 `.local/acceptance/environment.json` 为准。UI 默认在 `http://127.0.0.1:13000`，通过同源 `/api` 代理访问。
 
 | 路径 | 目标服务 | 默认端口 | 转发 |
@@ -48,7 +50,20 @@ System 下列接口也均为 POST。用户和角色查询分别需要 `system:us
 | 商品 | `productId, productCode, productName, categoryId, unit, purchasePrice, salePrice, minStock, maxStock, status`。价格非负，`0 ≤ minStock < maxStock`；`status` 为 `1` 启用、`0` 停用。分类取自 `GET /erp/product/categories`。 |
 | 供应商 | `supplierId, supplierCode, supplierName, supplierType, contactPerson, contactPhone, status`。状态为 `active`、`inactive` 或 `cooperation`。 |
 
-`POST /erp/customer/followup/add` 传 `customerId, followupType, followupContent` 等字段，跟进人取自会话；`POST /erp/customer/followup/{customerId}` 查记录。`POST /erp/customer/statistics` 统计现有客户及跟进情况。当前验收数据不包括销售订单、采购历史或供应商评价业务。
+`POST /erp/customer/followup/add` 传 `customerId, followupType, followupContent` 等字段，跟进人取自会话；`POST /erp/customer/followup/{customerId}` 查记录。`POST /erp/customer/statistics` 统计现有客户及跟进情况。客户和供应商按 `partnerId` 关联[采销与履约历史](TRADE.md)。
+
+## 岗位工作台
+
+以下查询使用后台会话。服务器按业务权限判断，页面根据同一授权显示入口。
+
+| 方法 | 数据和范围 |
+|---|---|
+| `GET /erp/planning/alerts` | `targetId`、`keyword`、`current`、`size`，返回仓位 `records,total`；已映射但未建仓位标记 `missing`。 |
+| `GET /erp/workbench/positions?productId=…` | 各启用仓的 `quantity`、`locked` 和 `available`，没有库存行时按零显示。 |
+| `GET /erp/workbench/activity` | 含今天的七个自然日，`dayLabel, purchases, sales` 为按履约日扣除当日退货后的金额。 |
+| `GET /erp/workbench/transfers` | 本人调拨，按 `state`、`keyword`、`current`、`size` 查询，`APPROVED` 表示待执行。 |
+| `GET /workflow/transfer-approvals/queue` | `scope=pending/reviewed/mine` 分别查待本人复核、本人已审、本人发起；按业务编号或商品搜索。 |
+| `GET /erp/trade/summary`、`GET /mall/admin/summary` | [采销、应收应付](TRADE.md)与[商城三类待办](MALL_OPERATIONS.md)。补货映射和决策存档见[补货契约](PLANNING.md)。 |
 
 ## 库存
 
@@ -130,7 +145,7 @@ HTTP 前缀为 `/conference/rooms`。会议权限前缀为 `conference:room:`。
 
 ## 商城
 
-前缀 `/mall`。验收启用 `acceptance,mall-core`，控制器为 [MallCoreController](../storytelling-api/src/main/java/com/chennian/storytelling/api/controller/mall/MallCoreController.java)。商品和 SKU 维护、审核需后台管理员（用户 ID 1）的 `token`；收藏、资格查询、发布及点赞使用买家 `token`。目录查询也需登录。买家 ID 来自当前会话，路径、查询或请求体中的 `userId` 不能指定其他账号。
+前缀 `/mall`。验收启用 `acceptance,mall-core`。[MallCoreController](../storytelling-api/src/main/java/com/chennian/storytelling/api/controller/mall/MallCoreController.java) 提供买家及原有目录接口；[MallOperationsController](../storytelling-api/src/main/java/com/chennian/storytelling/api/controller/mall/MallOperationsController.java) 提供 `/mall/admin` 下的员工接口。员工需有 `mall:operations:view`，商品及 SKU 维护另需 `mall:catalog:edit`，评价审核与回复另需 `mall:review:manage`。完整的订单分页、运单、售后、对账与统计口径见[商城运营](MALL_OPERATIONS.md)。目录查询也需登录。收藏、资格查询、发布及点赞使用买家 `token`；买家 ID 来自当前会话，路径、查询或请求体中的 `userId` 不能指定其他账号。
 
 验收环境的 `POST /login/sendSms` 传 `{"mobile":"…"}`，返回 `uuid`，仅向预置的验收买家本地投递，验证码有效期 2 分钟且一次有效。`POST /login/loginMobile` 传 `{mobile,uuid,code}`，返回 `data.userId` 和 `data.token`，会话有效期 1 小时。`POST /login/logout` 注销当前买家。自动化通过 [Get-MallIdentity](../scripts/acceptance/Api.ps1) 走该流程，不连接真实短信服务。
 
@@ -142,7 +157,7 @@ HTTP 前缀为 `/conference/rooms`。会议权限前缀为 `conference:room:`。
 | `POST /orders/{id}/ship`、`POST /orders/{id}/receive` | 管理员为已支付订单发货（2），买家本人确认收货（3），随后可评价。重复请求目标状态返回当前单。 |
 | `POST /product/page`、`POST /product/search`、`POST /product/category/{id}` | JSON 分页 `{current,size}`。前两者支持查询参数 `keyword`（商品编码或名称）、`categoryId`。 |
 | `GET /product/{id}`、`POST /product` | 查看商品；创建传 `productCode, productName, categoryId, salePrice` 等，返回新商品 ID。 |
-| `GET /product-sku/product/{productId}`、`GET /product-sku/{id}` | 列表只返回启用项，默认项在前；停用项详情限管理员。 |
+| `GET /product-sku/product/{productId}`、`GET /product-sku/{id}` | 列表只返回启用项，默认项在前；停用项详情需具备目录维护权限。 |
 | `POST /product-sku`、`POST /product-sku/batch` | 单个对象或对象数组，字段 `productId, skuCode, skuName, salePrice, stock, status, isDefault` 等；返回 ID 或 ID 数组。 |
 | `PUT /product-sku/{id}` | JSON 可修改 `skuCode, skuName, skuAttributes`，不能更换所属商品。 |
 | `PUT /product-sku/{id}/price?salePrice=12.50` | 可传 `salePrice, marketPrice, costPrice` 中一项或多项，价格非负、最多两位小数。 |
@@ -152,8 +167,8 @@ HTTP 前缀为 `/conference/rooms`。会议权限前缀为 `conference:room:`。
 | `POST` / `DELETE /product-favorite?productId=…` | 加入或移除收藏，重复操作幂等，返回操作后的收藏状态。`GET /product-favorite/check?productId=…` 查询，`POST /product-favorite/user/{userId}` 分页列出自己的收藏。 |
 | `GET /product-review/check-reviewable?productId=…&orderId=…`、`GET /product-review/user/{userId}/reviewable` | 返回是否可评价、可评价订单商品列表。订单必须归本人、已完成（`status=3`）、含该商品、此前未评价。 |
 | `POST /product-review` | JSON `orderId, productId, skuId, content, rating`，可选 `skuId` 必须匹配购买明细。内容 1–2000 字，评分 1–5。成功返回待审核评价 ID。 |
-| `POST /product-review/pending-audit`、`PUT /product-review/{id}/audit?status=1&auditRemark=…` | 管理员分页查询待审记录并审核，`0` 待审、`1` 通过、`2` 驳回，仅待审项可处理。 |
+| `POST /product-review/pending-audit`、`PUT /product-review/{id}/audit?status=1&auditRemark=…` | 运营人员分页查询待审记录并审核，`0` 待审、`1` 通过、`2` 驳回，仅待审项可处理；驳回时填写 `auditRemark`。 |
 | `GET /product-review/{id}`、`POST /product-review/product/{productId}` | 买家可查本人或已通过的评价。按商品分页只展示已通过的评价。 |
 | `POST` / `DELETE /product-review/{id}/like` | 对通过审核的评价点赞、取消，返回更新后的总数；同一买家重复调用幂等。 |
 
-[Mall.ps1](../scripts/acceptance/Mall.ps1) 经上述接口下单和履约。仅模拟支付，不连接真实支付或物流服务。服务已运行时可执行 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module Mall` 或 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Inventory'` 单独复查。
+[Mall.ps1](../scripts/acceptance/Mall.ps1) 验证买家下单和履约，[MallAdmin.ps1](../scripts/acceptance/MallAdmin.ps1) 验证员工端及分账。仅模拟支付，不连接真实支付或物流服务。服务已运行时可执行 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module Mall` 或 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Inventory'` 单独复查。

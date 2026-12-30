@@ -1,312 +1,99 @@
 <template>
-  <div class="app-wrapper">
-    <!-- 侧边栏 -->
-    <div class="sidebar-container" :class="{ 'is-collapse': isCollapse }">
-      <router-link class="logo-container" to="/dashboard/index" aria-label="我的工作台">
-        <span class="brand" aria-hidden="true">C</span>
-        <h1 v-if="!isCollapse" class="logo-title">Chronos</h1>
-      </router-link>
-      <el-scrollbar>
-        <el-menu
-          :default-active="activeMenu"
-          background-color="#122c43"
-          text-color="#c5d6e4"
-          active-text-color="#74e1ce"
-          :collapse="isCollapse"
-          :unique-opened="false"
-          :collapse-transition="false"
-          mode="vertical"
-          router
-        >
-          <sidebar-item 
-            v-for="route in routes" 
-            :key="route.path" 
-            :item="route" 
-            :base-path="route.path" 
-          />
-        </el-menu>
-      </el-scrollbar>
-    </div>
-    
-    <!-- 主区域 -->
-    <div class="main-container">
-      <!-- 顶部导航栏 -->
-      <div class="navbar">
-        <div class="left-menu">
-          <button class="hamburger-container" :aria-label="isCollapse ? '展开菜单' : '收起菜单'" @click="toggleSideBar">
-            <el-icon><Expand v-if="isCollapse" /><Fold v-else /></el-icon>
-          </button>
-          <breadcrumb />
+  <div class="shell" @keydown.esc="open = false">
+    <header class="mobile-bar">
+      <button aria-label="展开菜单" @click="open = true"><el-icon><Expand/></el-icon> Chronos</button>
+      <span>{{ name }} · {{ role }}</span>
+    </header>
+    <div v-if="open" class="scrim" @click="open = false"/>
+    <aside :class="{open}">
+      <router-link to="/dashboard/index" class="brand"><img src="/chronos.svg" alt="" width="28" height="28">Chronos</router-link>
+      <input v-if="tree.length" class="menu-filter" v-model.trim="filter" type="search" aria-label="筛选菜单" placeholder="查找功能"/>
+      <nav aria-label="业务导航" @click="open = false">
+        <router-link to="/dashboard/index">工作台</router-link>
+        <div v-for="group in menus" :key="group.title" class="nav-group">
+          <h3>{{ group.title }}</h3>
+          <router-link v-for="item in group.items" :key="item.path" :to="item.path">{{ item.title }}</router-link>
         </div>
-        <div class="right-menu">
-          <el-dropdown trigger="click">
-            <div class="avatar-wrapper">
-              <el-icon><UserFilled /></el-icon>
-              <span class="user-name">{{ userName }}</span>
-              <i class="el-icon-caret-bottom"></i>
-            </div>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-      </div>
-      
-      <!-- 主内容区 -->
-      <app-main />
-    </div>
+        <button v-if="error" @click.stop="load">重新加载菜单</button>
+      </nav>
+      <el-dropdown trigger="click" placement="top-start" @command="logout">
+        <button class="profile"><span class="portrait">{{ name.slice(0,1).toUpperCase() }}</span>
+          <span><b class="user-name">{{ name }}</b><small>{{ role }}</small></span><el-icon><ArrowDown/></el-icon>
+        </button>
+        <template #dropdown><el-dropdown-menu><el-dropdown-item command="out">退出登录</el-dropdown-item></el-dropdown-menu></template>
+      </el-dropdown>
+    </aside>
+    <div class="content"><AppMain/></div>
   </div>
 </template>
-
 <script setup>
-import {setPermissions} from '@/utils/permission'
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { removeToken } from '@/utils/auth'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import {computed,ref,watch,onMounted} from 'vue'
+import {useRoute,useRouter} from 'vue-router'
+import {ElMessageBox} from 'element-plus'
+import {can,setPermissions} from '@/utils/permission'
+import {removeToken} from '@/utils/auth'
 import request from '@/utils/request'
-import SidebarItem from './components/SidebarItem.vue'
-import Breadcrumb from './components/Breadcrumb.vue'
 import AppMain from './components/AppMain.vue'
-import { Expand, Fold, UserFilled } from '@element-plus/icons-vue'
-
-// 路由信息
-const route = useRoute()
-const router = useRouter()
-
-// 侧边栏折叠状态
-const smallScreen = window.matchMedia('(max-width: 600px)')
-const isCollapse = ref(smallScreen.matches)
-watch(() => route.path, () => { if (smallScreen.matches) isCollapse.value = true })
-const adaptMenu = event => { isCollapse.value = event.matches }
-smallScreen.addEventListener('change', adaptMenu)
-onUnmounted(() => smallScreen.removeEventListener('change', adaptMenu))
-
-// 菜单数据
-const menuList = ref([])
-const loading = ref(false)
-
-// 切换侧边栏折叠状态
-const toggleSideBar = () => {
-  isCollapse.value = !isCollapse.value
+import {access,businessPages} from '@/router'
+const route=useRoute(),router=useRouter()
+const open=ref(false), error=ref(false), tree=ref([]), identity=ref({})
+const names={admin:'系统管理员',keeper:'库管员',operator:'业务员',approver:'审批员',reader:'报表查看员',finance:'财务人员',manager:'经营管理者',mallops:'商城运营',sales_rep:'销售专员',purchaser:'采购员',cashier:'出纳',accountant:'会计',finance_lead:'财务主管',personnel:'人事专员',planner:'生产计划员',foreman:'车间班长',inspector:'质检员',technician:'设备工程师',projectlead:'项目经理'}
+const name=computed(()=>route.meta.displayName || identity.value.user?.nickName || '我的账户')
+const role=computed(()=> (route.meta.roles || identity.value.roles || []).map(k=>names[k]).filter(Boolean).join(' · ') || '企业成员')
+const sections=[['仓储作业','/erp/inventory','/erp/planning','/erp/chronos'],['进销存与往来','/trade/purchases','/trade/sales','/trade/settlements'],['商城','/mall/operations'],['基础资料','/erp/customer','/erp/product','/erp/supplier'],['审批与协作','/workflow/transfers','/workflow/admin','/conference/create'],['数据与系统','/report/center','/system/users','/system/roles']]
+const domains={crm:'客户经营',procurement:'采购协同',wms:'仓储中心',accounting:'财务管理',people:'组织人事',mfg:'生产制造',qms:'质量管理',maintenance:'设备管理',projects:'项目管理',insights:'经营决策',desk:'个人中心',trade:'进销存与往来'}
+for (const {path} of businessPages) {
+  const title=domains[path.split('/')[1]] || '业务应用'
+  const group=sections.find(s=>s[0]===title)
+  if(group)group.push(path)
+  else if(title==='个人中心')sections.unshift([title,path])
+  else sections.push([title,path])
 }
-
-// 当前激活的菜单
-const activeMenu = computed(() => {
-  const { meta, path } = route
-  if (meta.activeMenu) {
-    return meta.activeMenu
-  }
-  return path
-})
-
-// 获取菜单列表
-const getMenuList = async () => {
-  try {
-    loading.value = true
-    if (route.meta.displayName) {
-      userName.value = route.meta.displayName
-    } else {
-      const { data } = await request.post('/sys/login/getInfo', {})
-      setPermissions(data.permission)
-      userName.value = data.user.nickName || data.user.userName
+const filter=ref('')
+const menus=computed(()=>{
+  const entries=new Map()
+  function collect(nodes,base=''){
+    for(const node of nodes||[]){
+      if(node.hidden) continue
+      const path=node.path.startsWith('/')?node.path:`${base}/${node.path}`
+      if(node.children?.length) collect(node.children,path)
+      else if(access[path]?.some(can)) entries.set(path,{path,title:node.meta?.title || router.resolve(path).meta.title})
     }
-    const response = await request({
-      url: '/sys/login/getRouters',
-      method: 'post',
-      data: {}
-    })
-    
-    if (String(response.code) === '200') {
-      menuList.value = response.data || []
-    } else {
-      ElMessage.error(response.msg || '获取菜单失败')
-    }
-  } catch (error) {
-    console.error('获取菜单失败:', error)
-    ElMessage.error('获取菜单失败')
-  } finally {
-    loading.value = false
   }
-}
-
-// Use the server's route tree for navigation; view components stay locally registered.
-const routes = computed(() => menuList.value.filter(menu => !menu.hidden))
-
-// 用户信息
-const userName = ref('')
-const loggingOut = ref(false)
-
-// 退出登录
-const logout = async () => {
-  if (loggingOut.value) return
-  try {
-    await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    loggingOut.value = true
-    await request.post('/sys/login/logout')
-    removeToken()
-    setPermissions([])
-    await router.push('/login')
-  } catch (error) {
-    if (error !== 'cancel' && error !== 'close') ElMessage.error('退出失败，请重试')
-  } finally {
-    loggingOut.value = false
-  }
-}
-
-// 组件挂载时获取菜单
-onMounted(() => {
-  getMenuList()
+  collect(tree.value)
+  return sections.map(([title,...paths])=>({title,items:paths.map(p=>entries.get(p)).filter(i=>i && (!filter.value || title.includes(filter.value)||i.title.includes(filter.value)))})).filter(s=>s.items.length)
 })
+async function load(){
+  try{
+    if(!route.meta.displayName){identity.value=(await request.post('/sys/login/getInfo')).data;setPermissions(identity.value.permission)}
+    tree.value=(await request.post('/sys/login/getRouters')).data
+    error.value=false
+  }catch{error.value=true}
+}
+async function logout(){
+  if(!await ElMessageBox.confirm('确认退出当前账户？','退出登录',{confirmButtonText:'退出',cancelButtonText:'取消'}).catch(()=>false)) return
+  try { await request.post('/sys/login/logout') } finally {setPermissions([]);removeToken();router.replace('/login')}
+}
+watch(()=>route.path,()=>{open.value=false;filter.value='';window.scrollTo(0,0)})
+watch(()=>route.meta.grants,(next,prev)=>{if(prev && next!==prev)load()})
+onMounted(load)
 </script>
-
 <style scoped>
-.app-wrapper {
-  display: flex;
-  height: 100vh;
-  width: 100%;
-}
-
-.sidebar-container {
-  width: 210px;
-  flex-shrink: 0;
-  height: 100%;
-  background-color: #122c43;
-  transition: width 0.28s;
-  overflow: hidden;
-}
-
-.sidebar-container.is-collapse {
-  width: 64px;
-}
-
-.logo-container {
-  text-decoration: none;
-  height: 60px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #0d2438;
-  gap: 10px;
-  padding: 0 16px;
-}
-
-.brand { font:700 21px/29px Georgia,serif; text-align:center; color:#91f5da; width:32px; height:32px; border:2px solid #53c2b0; border-radius:50% }
-.sidebar-container :deep(.el-menu) { border-right:0 }
-.sidebar-container :deep(.el-menu-item.is-active) { background:#1b4555; box-shadow:inset 3px 0 #69d9c2 }
-.sidebar-container :deep(.el-scrollbar) { height:calc(100% - 60px) }
-
-.logo-title {
-  color: #fff;
-  font-size: 18px;
-  font-weight: bold;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.main-container {
-  flex: 1;
-  background:#f3f6f9;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.navbar {
-  height: 60px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
-  background-color: #fff;
-}
-
-.left-menu {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.hamburger-container {
-  padding: 0 16px;
-  cursor: pointer;
-  font-size: 20px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  flex-shrink: 0;
-}
-
-.right-menu {
-  display: flex;
-  align-items: center;
-}
-
-.avatar-wrapper {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-}
-
-.user-avatar {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  margin-right: 8px;
-}
-
-.user-name {
-  margin-right: 8px;
-  font-size: 14px;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 600px) {
-  .sidebar-container {
-    position: fixed;
-    top: 60px;
-    left: 0;
-    height: calc(100vh - 60px);
-    z-index: 100;
-  }
-
-  .sidebar-container.is-collapse { width: 0; visibility: hidden; }
-
-  .navbar {
-    padding: 0 8px;
-  }
-
-  .user-name {
-    max-width: 90px;
-  }
-
-  .logo-title {
-    font-size: 14px;
-  }
-
-  .logo-container {
-    padding: 0 4px;
-  }
-
-  .hamburger-container {
-    padding: 0 8px;
-  }
-
-  .left-menu :deep(.el-breadcrumb__item:not(:last-child)) {
-    display: none;
-  }
-}
+.shell{--side:clamp(184px,13.7vw,222px);min-height:100dvh}
+aside{position:fixed;inset:0 auto 0 0;width:var(--side);background:#f6f8fb;display:flex;flex-direction:column;border-right:1px solid var(--line);z-index:1100}
+.content{margin-left:var(--side);min-width:0}
+.menu-filter{margin:0 14px 10px;border:1px solid var(--line);border-radius:7px;padding:9px 12px;min-width:0;background:white;color:var(--ink)}
+.brand{display:flex;align-items:center;gap:10px;padding:20px 22px 29px;font:700 22px 'Segoe UI',sans-serif;letter-spacing:-.6px;color:var(--ink);text-decoration:none}
+nav{padding:4px 12px 22px;flex:1;overflow:auto;scrollbar-width:thin}
+nav a{display:flex;align-items:center;padding:10px 17px;min-height:38px;color:var(--ink);border-radius:7px;font-weight:500;text-decoration:none;margin-bottom:3px}
+nav a:hover,.profile:hover{background:#eaf0f7}nav a.router-link-active{color:var(--brand);background:#e6ebfc;font-weight:650}
+.nav-group{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.nav-group:first-of-type{border:0;padding-top:4px;margin-top:25px}
+h3{color:#737f96;font-size:12px;margin:0 16px 9px;font-weight:500}
+button{border:0;background:none;color:inherit;cursor:pointer}
+.profile{display:flex;gap:10px;align-items:center;text-align:left;padding:18px 16px;width:100%;color:var(--ink)}
+.profile>span:nth-child(2){min-width:0;flex:1}.user-name,small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small{margin-top:5px;color:var(--slate)}
+.portrait{display:grid;place-items:center;background:#dce4ff;color:var(--brand);border-radius:50%;width:34px;height:34px;font-weight:600}
+.mobile-bar,.scrim{display:none}
+@media(max-width:760px){.content{margin:0}aside{display:none;width:235px}aside.open{display:flex}.scrim{display:block;position:fixed;inset:0;background:#14203566;z-index:1099}.mobile-bar,.mobile-bar button{display:flex;align-items:center;gap:10px}.mobile-bar{border-bottom:1px solid var(--line);height:58px;padding:0 16px;justify-content:space-between;font-size:13px;color:var(--slate)}.mobile-bar button{font-weight:700;font-size:17px;color:var(--ink);padding:0}.mobile-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 </style>

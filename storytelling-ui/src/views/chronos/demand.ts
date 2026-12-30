@@ -3,7 +3,7 @@ type Score = {
 }
 export type Snapshot = {
   source:'sample'|'mall'; skuCode:string; productCode:string; warehouseCode:string; unit:'件'
-  effectiveFrom:string; completeFrom:string; cutoff:string; sales:number[]; scores:Score[]
+  effectiveFrom:string; completeFrom:string; cutoff:string; sales:number[]; scores:Score[]; mappingId?:number
 }
 
 export function dateAt(cutoff:string, offset:number) {

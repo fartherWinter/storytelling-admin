@@ -18,7 +18,7 @@
 
     <!-- 搜索区域 -->
     <div class="search-area">
-      <el-form :model="searchForm" inline>
+      <el-form :model="searchForm" inline @submit.prevent="handleSearch">
         <el-form-item label="客户名称">
           <el-input v-model="searchForm.customerName" placeholder="请输入客户名称" clearable />
         </el-form-item>
@@ -37,7 +37,7 @@
           </el-select>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="handleSearch">
+          <el-button type="primary" native-type="submit">
             <el-icon><Search /></el-icon>
             搜索
           </el-button>
@@ -45,6 +45,7 @@
             <el-icon><Refresh /></el-icon>
             重置
           </el-button>
+          <TableViewOptions v-model:hidden="hidden" :columns="columns" :filters="searchForm" @apply="applyFilters"/>
         </el-form-item>
       </el-form>
     </div>
@@ -54,21 +55,16 @@
       <el-table 
         :data="tableData" 
         v-loading="loading"
-        border
-        stripe
+        empty-text="暂无匹配的客户"
       >
-        <el-table-column prop="customerId" label="客户ID" width="80" />
-        <el-table-column prop="customerCode" label="客户编码" min-width="150" />
-        <el-table-column prop="customerName" label="客户名称" min-width="150" />
-        <el-table-column prop="customerType" label="客户类型" width="100">
-          <template #default="{ row }">
-            <el-tag :type="getTypeTagType(row.customerType)">{{ getTypeText(row.customerType) }}</el-tag>
+        <el-table-column v-for="c in columns.filter(c=>!hidden.includes(c.key))" :key="c.key"
+          :prop="c.key" :label="c.label" :min-width="c.width" show-overflow-tooltip sortable>
+          <template #default="{row}">
+            <span v-if="c.key==='customerType'">{{getTypeText(row.customerType)}}</span>
+            <span v-else-if="c.key==='createTime'">{{formatCreateTime(row)}}</span>
+            <span v-else>{{row[c.key] || '—'}}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="contactPerson" label="联系人" width="100" />
-        <el-table-column prop="contactPhone" label="联系电话" width="120" />
-        <el-table-column prop="email" label="邮箱" min-width="150" />
-        <el-table-column prop="address" label="地址" min-width="200" show-overflow-tooltip />
         <el-table-column prop="status" label="状态" width="80">
           <template #default="{ row }">
             <el-switch
@@ -82,17 +78,17 @@
             />
           </template>
         </el-table-column>
-        <el-table-column prop="createTime" label="创建时间" width="170" :formatter="formatCreateTime" />
-        <el-table-column label="操作" width="240" :fixed="isCompact ? false : 'right'">
+        <el-table-column label="操作" width="265" :fixed="isCompact ? false : 'right'">
           <template #default="{ row }">
-            <el-button type="primary" size="small" @click="handleView(row)">
+            <el-button type="primary" link @click="handleView(row)">
               查看
             </el-button>
-            <el-button size="small" @click="showFollowups(row)">跟进</el-button>
-            <el-button v-if="can('erp:customer:edit')" type="warning" size="small" @click="handleEdit(row)">
+            <el-button link type="primary" @click="showFollowups(row)">跟进</el-button>
+            <el-button v-if="can('erp:sales:list')" type="primary" link @click="$router.push({path:'/trade/sales',query:{partnerId:row.customerId}})">销售记录</el-button>
+            <el-button v-if="can('erp:customer:edit')" type="primary" link @click="handleEdit(row)">
               编辑
             </el-button>
-            <el-button v-if="can('erp:customer:remove')" type="danger" size="small" @click="handleDelete(row)">
+            <el-button v-if="can('erp:customer:remove')" type="danger" link @click="handleDelete(row)">
               删除
             </el-button>
           </template>
@@ -248,7 +244,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, onMounted, onActivated, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
+import TableViewOptions from './TableViewOptions.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, Refresh } from '@element-plus/icons-vue'
 import { can } from '@/utils/permission'
@@ -266,6 +264,13 @@ import {
 const loading = ref(false)
 const submitLoading = ref(false)
 const tableData = ref([])
+const hidden = ref([])
+const columns = [
+  {key:'customerCode',label:'客户编码',width:150},{key:'customerName',label:'客户名称',width:166},
+  {key:'customerType',label:'客户类型',width:120},{key:'contactPerson',label:'联系人',width:108},
+  {key:'contactPhone',label:'联系电话',width:135},{key:'email',label:'邮箱',width:155},
+  {key:'address',label:'地址',width:200},{key:'createTime',label:'创建时间',width:168}
+]
 const statistics = ref(null)
 const followVisible = ref(false)
 const followCustomer = ref({})
@@ -398,12 +403,13 @@ const handleSearch = () => {
 }
 
 // 重置
-const handleReset = () => {
+const handleReset = () => applyFilters({})
+const applyFilters = values => {
   Object.assign(searchForm, {
     customerName: '',
     customerType: '',
     status: ''
-  })
+  },values)
   pagination.page = 1
   getList()
 }
@@ -555,11 +561,15 @@ const getTypeText = (type) => {
   return typeMap[type] || type
 }
 
-// 页面加载时获取数据
-onMounted(() => {
-  compactMedia.addEventListener('change', updateCompact)
+const route=useRoute()
+onMounted(() => compactMedia.addEventListener('change', updateCompact))
+onActivated(async () => {
   loadStatistics()
   getList()
+  if (Number(route.query.follow)) {
+    try { await showFollowups((await getCustomerById(Number(route.query.follow))).data) }
+    catch { ElMessage.error('客户信息暂时不可用') }
+  }
 })
 
 onBeforeUnmount(() => compactMedia.removeEventListener('change', updateCompact))
@@ -573,11 +583,7 @@ onBeforeUnmount(() => compactMedia.removeEventListener('change', updateCompact))
   margin-bottom: 20px;
   color: #606266;
 }
-.totals strong { margin-left: 6px; color: #303133; font-size: 20px; }
 .note { overflow-wrap: anywhere; white-space: pre-wrap; }
-.customer-management {
-  padding: 20px;
-}
 
 .page-header {
   display: flex;
@@ -591,15 +597,7 @@ onBeforeUnmount(() => compactMedia.removeEventListener('change', updateCompact))
   color: #303133;
 }
 
-.search-area {
-  background: #fff;
-  padding: 20px;
-  margin-bottom: 20px;
-}
-
 .table-area {
-  background: #fff;
-  padding: 20px;
   min-width: 0;
 }
 
@@ -626,15 +624,6 @@ onBeforeUnmount(() => compactMedia.removeEventListener('change', updateCompact))
 }
 
 @media (max-width: 600px) {
-  .customer-management {
-    padding: 12px;
-  }
-
-  .search-area,
-  .table-area {
-    padding: 12px 0;
-  }
-
   .search-area :deep(.el-form-item) {
     display: flex;
     margin-right: 0;

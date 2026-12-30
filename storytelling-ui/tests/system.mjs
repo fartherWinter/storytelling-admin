@@ -22,18 +22,36 @@ export async function checkSystem(page, runId) {
   await dialog.getByLabel('角色名称').fill(role)
   await dialog.getByLabel('角色标识').fill(`role${suffix}`)
   const menu = dialog.getByTestId('role-menus')
+  const grant = label => menu.locator('.el-tree-node__content').filter({ has: page.getByText(label, { exact: true }) })
+  const checkGrants = async () => {
+    for (const label of ['系统管理', '用户管理', '用户详情', '角色管理']) {
+      await grant(label).locator('.el-checkbox.is-checked').waitFor()
+    }
+    for (const label of ['新增用户', '角色详情', '新增角色']) {
+      await grant(label).locator('.el-checkbox:not(.is-checked)').waitFor()
+    }
+  }
   await menu.getByText('系统管理', { exact: true }).click()
   await menu.getByText('用户管理', { exact: true }).click()
-  const query = menu.locator('.el-tree-node__content').filter({ hasText: '用户详情' })
+  const query = grant('用户详情')
   await query.locator('.el-checkbox').click()
+  await grant('用户管理').locator('.el-checkbox.is-checked').click()
+  await query.locator('.el-checkbox:not(.is-checked)').waitFor()
+  await query.locator('.el-checkbox').click()
+  await grant('角色管理').locator('.el-checkbox').click()
   await button('保存角色', dialog).click()
   await dialog.waitFor({ state: 'hidden' })
   await search('role-search', role)
   await button('编辑', row(role)).click()
-  await query.locator('.el-checkbox.is-checked').waitFor()
+  await checkGrants()
   await dialog.getByLabel('角色名称').fill(`${role}已改`)
   await button('保存角色', dialog).click()
   await row(`${role}已改`).waitFor()
+  await dialog.waitFor({ state: 'hidden' })
+  await button('编辑', row(`${role}已改`)).click()
+  await checkGrants()
+  await button('取消', dialog).click()
+  await dialog.waitFor({ state: 'hidden' })
   await page.goto('/#/system/users')
   await button('新增用户').click()
   await dialog.getByLabel('登录账号').fill(account)

@@ -1,6 +1,6 @@
 import request from '@/utils/request'
 
-const standalone = import.meta.env.VITE_ACCEPTANCE === 'true'
+const standalone = import.meta.env.VITE_FULL_STACK === 'true'
 const users = standalone ? '/system/user' : '/sys/sysUser'
 const roles = standalone ? '/system/role' : '/sys/role'
 const menus = standalone ? '/system/menu' : '/sys/menu'

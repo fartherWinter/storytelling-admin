@@ -1,31 +1,30 @@
 <template>
-  <div class="erp-login-container">
-    <el-card class="login-card">
-      <h2 class="login-title">ERP系统登录</h2>
-      <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-width="80px">
+  <main class="login">
+    <section aria-labelledby="login-title">
+      <div class="brand"><img src="/chronos.svg" alt="" width="32" height="32">Chronos</div>
+      <h1 id="login-title">登录工作台</h1>
+      <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-position="top" size="large"
+        hide-required-asterisk @submit.prevent="handleLogin">
         <el-form-item label="用户名" prop="username">
-          <el-input v-model="loginForm.username" placeholder="请输入用户名" />
+          <el-input v-model.trim="loginForm.username" name="username" autocomplete="username" placeholder="请输入用户名" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
-          <el-input v-model="loginForm.password" type="password" placeholder="请输入密码" />
+          <el-input v-model="loginForm.password" type="password" name="password" autocomplete="current-password" show-password placeholder="请输入密码" />
         </el-form-item>
         <el-form-item label="验证码" prop="code">
-          <el-row :gutter="8">
-            <el-col :span="14">
-              <el-input v-model="loginForm.code" placeholder="请输入验证码" maxlength="6" />
-            </el-col>
-            <el-col :span="10">
-              <img v-if="captchaImg" :src="captchaImg" @click="getCaptcha" class="captcha-image" alt="点击刷新验证码" />
-              <el-button v-else :loading="captchaLoading" @click="getCaptcha">重试</el-button>
-            </el-col>
-          </el-row>
+          <div class="captcha">
+            <el-input v-model.trim="loginForm.code" name="code" autocomplete="off" placeholder="请输入验证码" maxlength="6" />
+            <button v-if="captchaImg" type="button" title="换一张" aria-label="换一张验证码"
+              :disabled="loginLoading || captchaLoading" @click="getCaptcha">
+              <img :src="captchaImg" class="captcha-image" alt="验证码" />
+            </button>
+            <el-button v-else :loading="captchaLoading" @click="getCaptcha">{{ captchaLoading ? '加载中' : '重新获取' }}</el-button>
+          </div>
         </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="loginLoading" :disabled="captchaLoading || !captchaImg" @click="handleLogin">登录</el-button>
-        </el-form-item>
+        <el-button class="submit" type="primary" native-type="submit" :loading="loginLoading" :disabled="captchaLoading || !captchaImg">登录</el-button>
       </el-form>
-    </el-card>
-  </div>
+    </section>
+  </main>
 </template>
 
 <script setup>
@@ -49,6 +48,9 @@ const rules = {
 
 function getCaptcha() {
   if (captchaLoading.value) return
+  loginForm.value.code = ''
+  loginForm.value.uuid = ''
+  captchaImg.value = ''
   captchaLoading.value = true
   return service.post('/sys/login/captchaImage', {}, { responseType: 'json' }).then(res => {
     if (res.data) {
@@ -85,11 +87,7 @@ function handleLogin() {
           ElMessage.error(res.msg || '用户名、密码或验证码错误')
           getCaptcha()
         }
-      }).catch(() => {
-        ElMessage.error('登录失败')
-        loginForm.value.code = ''
-        getCaptcha()
-      }).finally(() => {
+      }).catch(getCaptcha).finally(() => {
         loginLoading.value = false
       })
     }
@@ -98,35 +96,19 @@ function handleLogin() {
 </script>
 
 <style scoped>
-.erp-login-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  background: #f5f7fa;
-}
-.login-card {
-  width: 360px;
-  max-width: calc(100% - 32px);
-  box-sizing: border-box;
-  padding: 40px 30px 20px 30px;
-  box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1);
-}
-@media (max-width: 600px) {
-  .login-card {
-    padding: 24px 8px 12px;
-  }
-}
-.login-title {
-  text-align: center;
-  margin-bottom: 30px;
-  color: #409EFF;
-}
-.captcha-image {
-  width: 100%;
-  height: 32px;
-  object-fit: contain;
-  cursor: pointer;
-  vertical-align: middle;
+.login { display:grid;place-items:center;min-height:100dvh;background:var(--soft);padding:32px 18px }
+section { width:min(100%,452px);min-width:0;background:white;padding:40px 44px 46px;border:1px solid var(--line);border-radius:14px }
+.brand { display:flex;align-items:center;gap:10px;font:700 24px 'Segoe UI',sans-serif;letter-spacing:-.6px }
+h1 { font-size:24px;letter-spacing:-.5px;margin:34px 0 22px }
+.el-form-item { margin-bottom:22px }
+.el-form-item :deep(.el-form-item__label) { font-weight:550;line-height:1.45 }
+.captcha { display:grid;grid-template-columns:minmax(0,1fr) 117px;gap:12px;width:100% }
+.captcha button:not(.el-button) { cursor:pointer;border:1px solid var(--line);padding:0;background:white;border-radius:7px;overflow:hidden }
+.captcha-image { display:block;object-fit:contain;width:100%;height:38px }
+.submit { margin-top:8px;height:44px;width:100%;font-size:15px }
+@media(max-width:520px) {
+  .login { background:white;padding:36px 26px;align-items:start }
+  section { padding:8vh 0 0;border:none }
+  .captcha { grid-template-columns:minmax(0,1fr) 104px;gap:8px }
 }
 </style>

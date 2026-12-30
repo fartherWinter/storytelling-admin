@@ -1,5 +1,6 @@
 $script:Apps = 'admin','system','workflow','report','api','gateway','ui'
 function Get-AppPath($Name) {
+    if ($Name -eq 'ui' -and $script:Business) { return Join-Path $script:LocalDirectory 'ui/node_modules/vite/bin/vite.js' }
     if ($Name -eq 'ui') { return Join-Path $script:ProjectRoot 'storytelling-ui/node_modules/vite/bin/vite.js' }
     $mod = if ($Name -eq 'gateway') {'gateway'} else {"storytelling-$Name"}
     return Join-Path $script:LocalDirectory "apps/$mod.jar"
@@ -44,6 +45,10 @@ function Start-AcceptanceApp($Name) {
         $exe = (Get-Command node.exe).Source
         $working = Join-Path $script:ProjectRoot storytelling-ui
         $argsList = "`"$app`" --host 127.0.0.1 --port $port --strictPort"
+        if ($script:Business) {
+            $working = Join-Path $script:LocalDirectory 'ui'
+            $argsList = "`"$app`" preview --outDir ../dist --host 127.0.0.1 --port $port --strictPort"
+        }
     } else {
         $mod = if ($Name -eq 'gateway') {'gateway'} else {"storytelling-$Name"}
         $source = Join-Path $script:ProjectRoot "$mod/target/$mod-0.0.1-SNAPSHOT.jar"
@@ -51,8 +56,8 @@ function Start-AcceptanceApp($Name) {
         $exe = (Get-Command java.exe).Source
         $argsList = "-Xms96m -Xmx512m -XX:ActiveProcessorCount=4 -Dfile.encoding=UTF-8 -jar `"$app`""
         $envOverride.SERVER_PORT = "$port"
-        if ($Name -eq 'admin') { $envOverride.SPRING_PROFILES_ACTIVE = 'dev,local,acceptance' }
-        if ($Name -eq 'api') { $envOverride.SPRING_PROFILES_ACTIVE = 'acceptance,mall-core' }
+        if ($Name -eq 'admin') { $envOverride.SPRING_PROFILES_ACTIVE = "dev,local,$script:StackName" }
+        if ($Name -eq 'api') { $envOverride.SPRING_PROFILES_ACTIVE = "$script:StackName,mall-core" }
         if ($Name -eq 'workflow') {
             $envOverride.SPRING_DATASOURCE_URL = $env:DB_URL.Replace('/storytelling?', '/storytelling_workflow?')
             $envOverride.DB_URL = $envOverride.SPRING_DATASOURCE_URL

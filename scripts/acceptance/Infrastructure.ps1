@@ -1,5 +1,5 @@
 function Start-Infrastructure {
-    docker compose -p storytelling-acceptance -f $script:ComposeFile up -d --wait --wait-timeout 240
+    docker compose -p $env:COMPOSE_PROJECT_NAME -f $script:ComposeFile up -d --wait --wait-timeout 240
     if ($LASTEXITCODE) { throw 'Compose health checks failed' }
     @"
 CREATE DATABASE IF NOT EXISTS storytelling_workflow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

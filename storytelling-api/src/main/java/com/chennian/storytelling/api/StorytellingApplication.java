@@ -3,7 +3,10 @@ package com.chennian.storytelling.api;
 import com.chennian.storytelling.api.config.MallIdentity;
 import com.chennian.storytelling.api.config.LocalMallLogin;
 import com.chennian.storytelling.api.controller.mall.MallCoreController;
+import com.chennian.storytelling.api.controller.mall.MallOperationsController;
 import com.chennian.storytelling.service.mall.MallCoreService;
+import com.chennian.storytelling.service.mall.MallOperationsService;
+import com.chennian.storytelling.service.mall.MallFulfillmentService;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
@@ -24,6 +27,7 @@ public class StorytellingApplication {
     // No payment, messaging, mini-app or AI clients in the local storefront.
     @Configuration
     @Profile("mall-core")
-    @Import({MallCoreController.class, MallCoreService.class, MallIdentity.class, LocalMallLogin.class})
+    @Import({MallCoreController.class, MallCoreService.class, MallIdentity.class, LocalMallLogin.class,
+            MallOperationsController.class, MallOperationsService.class, MallFulfillmentService.class})
     static class Storefront { }
 }

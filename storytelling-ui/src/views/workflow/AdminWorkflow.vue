@@ -229,7 +229,7 @@ import axios from 'axios'
 import VueSignaturePad from 'vue-signature-pad'
 import ApprovalDesk from './ApprovalDesk.vue'
 
-const useIndependentWorkflow = import.meta.env.VITE_ACCEPTANCE === 'true'
+const useIndependentWorkflow = import.meta.env.VITE_FULL_STACK === 'true'
 
 // 折叠面板激活项
 const activeNames = ref(['1', '3'])

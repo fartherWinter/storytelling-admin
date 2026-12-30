@@ -1,0 +1,43 @@
+.commercial .toolbar .el-input{width:min(100%,330px)}
+.commercial .toolbar .el-select{width:160px}
+.commercial .el-pagination{margin-top:20px;justify-content:flex-end}
+.commercial .el-table,.commercial-sheet .el-table{width:100%}
+.commercial .el-table .cell,.commercial-sheet .el-table .cell{word-break:normal}
+.commercial-cells{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.commercial-cells .el-button+.el-button{margin:0}
+.commercial-secondary{display:block;color:var(--slate);font-size:12px;font-weight:400;line-height:1.65;margin:4px 0}
+.commercial-late{color:var(--el-color-warning);font-weight:600}
+.commercial-good{color:var(--el-color-success);font-weight:600}
+.commercial-sheet h3{margin:24px 0 14px;font-size:16px}
+.commercial-sheet .el-drawer__body{min-width:0;padding-top:0}
+.commercial-sheet .el-drawer__footer{border-top:1px solid var(--line)}
+.commercial-sheet .el-form-item{margin-bottom:15px}
+.commercial-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+.commercial-sheet .el-form-item :is(.el-select,.el-input-number,.el-date-editor){width:100%;max-width:100%}
+.commercial-sheet p{overflow-wrap:anywhere;line-height:1.7}
+.commercial-summary{display:flex;flex-wrap:wrap;gap:16px 30px;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:18px}
+.commercial-summary>div{display:grid;align-content:start;flex:1 1 110px;gap:6px;font-size:13px;color:var(--slate)}
+.commercial-summary b{font-size:17px;overflow-wrap:anywhere;color:var(--ink)}
+.commercial-block{padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.commercial-block:first-child{padding-top:0}
+.commercial-block .commercial-cells{justify-content:space-between}
+.commercial-block p{margin:5px 0}
+.commercial-sheet .el-dialog__body{max-height:64dvh;overflow-y:auto}
+.commercial-right{margin-left:auto;text-align:right}
+.commercial-term{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;margin:10px 0}
+.commercial-term .el-input-number,.commercial-term .el-date-editor{width:100%;max-width:100%}
+@media(max-width:700px){
+  .commercial>.page-header{padding-bottom:16px;margin-bottom:16px}
+  .commercial .toolbar .el-input{width:100%}
+  .commercial-fields{display:block}
+  .commercial-sheet{--el-drawer-padding-primary:15px}
+  .commercial-sheet .el-drawer__header{padding-bottom:14px}
+  .commercial-term{grid-template-columns:minmax(0,1fr) auto}
+  .commercial-term .el-date-editor{grid-column:1/-1}
+}
+@media print{
+  body:has(.commercial-print) *{visibility:hidden}
+  .commercial-print,.commercial-print *{visibility:visible!important}
+  .commercial-print{position:fixed;inset:0;background:white;width:100%;padding:24px}
+  .commercial-print .no-print{display:none}
+}

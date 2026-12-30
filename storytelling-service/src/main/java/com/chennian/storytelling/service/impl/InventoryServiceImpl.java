@@ -34,6 +34,8 @@ import java.util.Set;
 @Service
 public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory> implements InventoryService {
     private static final ObjectMapper JSON = new ObjectMapper();
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private com.chennian.storytelling.service.inventory.LotLedger lots;
     private final ProductMapper products;
     private final InventoryLogMapper logs;
 
@@ -123,6 +125,7 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
                 case IN -> quantity;
                 case OUT, TRANSFER -> -quantity;
                 case ADJUST, STOCKTAKE -> null;
+                case RESERVE, RELEASE -> 0;
             };
             record(action, line, product, line.warehouseId(), delta, operatorId, operatorName);
             if (action == Action.TRANSFER) {
@@ -182,7 +185,12 @@ public class InventoryServiceImpl extends ServiceImpl<InventoryMapper, Inventory
         int before = stock.getQuantity();
         Stock result = new Stock(before, stock.getLockedQuantity())
                 .apply(delta == null ? new Stock.Count(line.quantity()) : new Stock.Delta(delta));
+        if (action == Action.RESERVE || action == Action.RELEASE) {
+            result = new Stock(before, Math.addExact(result.locked(), action == Action.RESERVE ? line.quantity() : -line.quantity()));
+            stock.setLockedQuantity(result.locked());
+        }
         int next = result.quantity();
+        if (lots != null && next != before) lots.record(line, warehouseId, next - before, action);
         int available = result.available();
         stock.setQuantity(next);
         stock.setAvailableQuantity(available);

@@ -1,6 +1,40 @@
 # Chronos 阶段交付与验收
 
-**2026-12-30：P7–P12 已落地。** 当前范围见[执行计划](EXECUTION_PLAN.md)，操作步骤见[经营时间机](CHRONOS.md)，基准数据和取舍见[实验记录](EXPERIMENTS.md)。
+## P17–P36 · 综合 ERP 4.0
+
+从[综合版规格](ERP_4.md)进入各阶段的菜单、接口、数据与验收表。业务环境使用 `Start-All.ps1 -Mode Business` 独立启动，默认 `Run-All.ps1` 只向验收环境写入测试样本。
+
+| 阶段 | 使用路径 | 证据 |
+|---|---|---|
+| P17 | 我的工作台 → 单据与消息 | 复合权限、收藏、关联业务号、发运通知与本人操作 |
+| P18–P20 | [商机 → 报价 → 合同；需求 → 询价 → 定标](ERP_COMMERCIAL.md) | `Commercial` 及原 `ERP` |
+| P21–P22 | [仓库 → 预留 → 拣货 → 发运](ERP_4.md) | `Warehouse` 及原 `Inventory` |
+| P23–P28 | [期初 → 成本 → 核销 → 凭证 → 月结 → 三表](ERP_ACCOUNTING.md) | `Accounting` 独立 MySQL 临时库 |
+| P29–P35 | [员工、BOM、MRP、工单、质检、设备、项目、借款与报销](ERP_OPERATIONS.md) | `Operations` 和生产成本专项 |
+| P36 | [经营推演](ERP_4.md) → 保存压力假设 → 快照复算 → 实际复盘 | `Warehouse`、`BusinessProjectionTest` |
+
+**2026-12-30 联合验收 `20261230-220949-168ba7`**：`pwsh -NoProfile -File ./scripts/Run-All.ps1 -Offline` 通过 22/22 阶段、311 项检查。Java 测试 236 项通过、1 项外部 DeepSeek 实调跳过。前端类型检查与生产构建通过。原 17 页跨岗位回归保存 98 张截图，新增 30 页按三种视口检查保存 90 张截图；两份浏览器报告的错误和告警均为 0。未选 `Recovery`、`Ledger`、`Experiments` 三项耗时实验。
+
+本机证据目录 `.local/acceptance/runs/20261230-220949-168ba7/`，总览见 `reports/summary.html`，详情见 `reports/results.json`、`reports/browser-results.json`、`reports/erp-browser-results.json`。`Accounting` 使用单独创建的临时 MySQL 库，不启用用户账套。
+
+**业务环境**：`Start-All.ps1 -Mode Business -Offline` 启动记录 `20261230-220519-f1a325`，7/7 阶段。经 15000 端口实际登录并读取菜单、个人待办、仓储、财务、制造、推演和 CRM。复核业务库 1 个管理员，商品、进销存订单、商城订单、财务凭证及工单均为 0。
+
+## P13–P16 · 历史交付
+
+**2026-12-30：P13–P16 分阶段交付。** 当前范围见[执行计划](EXECUTION_PLAN.md)，操作步骤见[经营时间机](CHRONOS.md)，基准数据和取舍见[实验记录](EXPERIMENTS.md)。
+
+| 阶段 | 独立入口 | 验收路径 |
+|---|---|---|
+| P13 工作台 | `/#/dashboard/index` | 用不同角色登录；库管选预警仓位，核对各仓可用量，手机返回保持筛选 |
+| P14 进销存 | `/#/trade/purchases`、`/#/trade/sales`、`/#/trade/settlements` | [新建至部分核销、退货冲抵](TRADE.md)，无需商城订单 |
+| P15 补货 | `/#/erp/planning` | [手填或导入实付、比较压力和费用、逐商品执行](PLANNING.md)，不要求存在采销订单 |
+| P16 商城 | `/#/mall/operations` | [示例订单、运单、验收、补发或退款登记](MALL_OPERATIONS.md)，映射只用于对账与分析 |
+
+**P13–P16 联合验收 `20261230-210840-7ad284`：** `pwsh -NoProfile -File ./scripts/Run-All.ps1 -Offline` 通过 17/17 阶段、286 项检查。Java 测试 220 项通过，1 项外部调用跳过；前端类型检查和生产构建通过。浏览器使用 8 个后台账号，覆盖 17 个页面、3 种视口，保存 98 张截图，控制台无错误或告警。本轮未选长账本、恢复和线程实验。
+
+本机结果在 `.local/acceptance/runs/20261230-210840-7ad284/`。打开 `reports/summary.html` 查看各阶段；`screenshots/` 下的 `workbench`、`stock-detail`、`trade-mobile-lines`、`trade-reconciliation`、`planning-comparison` 和 `mall-order` 分别记录预警、手机查库与审单、往来、补货推演和商城订单。
+
+下面 P7–P12 记录各首版的范围。P15 新增在线实付读取和来源存档，P16 增加独立售后记录。
 
 **联合验收 `20261230-172750-fffdae`：** 运行 `pwsh -NoProfile -File ./scripts/Run-All.ps1 -Offline -Module 'All,Recovery,Ledger,Experiments'`，20/20 阶段、279 项检查通过。Maven 215 项通过，1 项 DeepSeek 外部实调跳过。浏览器覆盖 12 页、3 种视口，58 张截图，控制台无错误或告警。联调服务已恢复，隔离的压测入库单、实验商品与本轮商城 SKU 已清理。
 
