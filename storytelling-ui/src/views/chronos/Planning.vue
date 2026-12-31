@@ -248,7 +248,7 @@ onMounted(()=>{load(1,initial);batches()})
           <p v-if="selectedBatch" class="ch-muted">正在查看已保存的批次。重新推演后才可创建新申请。</p>
         </template>
       </div>
-      <aside class="planner-editor" v-if="active" :key="activeId">
+      <aside class="planner-editor" v-if="active" :key="`product-${activeId}`">
         <div class="ch-heading">
           <div><h3>{{active.product.productName}}</h3><small>{{active.product.productCode}} · V{{active.product.revision}}</small></div>
           <el-button link v-if="!frozen" @click="remove(active.product)" :disabled="busy">移除</el-button>

@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed,onActivated,ref} from 'vue'
+import {useRoute} from 'vue-router'
 import {can} from '@/utils/permission'
 import {useOperations,field,pick,short,type Row} from '@/api/operations'
 import Desk from './Desk.vue'
 import Grid from './Grid.vue'
+import CapacityPreview from './CapacityPreview.vue'
+import type {Job} from './capacity'
 const desk=useOperations('mfg/work-orders'),{rows,items,open}=desk
+const route=useRoute(),preview=ref(false)
+onActivated(()=>{desk.state.search=String(route.query.keyword||'')})
 const edit=can('erp:mfg:release')
 const plans=computed(()=>rows.value.map(j=>({...j,gaps:items('needs').filter(n=>n.job_id===j.id&&n.shortage>0).length})))
 function supply(n:Row){
@@ -14,7 +19,11 @@ function supply(n:Row){
 </script>
 <template>
   <Desk :desk="desk" title="生产计划" subtitle="展开计划核对净需求。用已领数量、可用库存与交期内采购在途抵扣，先满足更早的计划。">
-    <template v-if="edit" #actions><el-button type="primary" @click="open('创建计划','mfg/mrp/runs',[pick('bomId','生产商品与版本',items('boms')),pick('warehouseId','领料与收货仓',items('warehouses')),field('quantity','生产数量','integer'),field('due','计划完工日','date'),pick('projectId','所属项目',items('projects'),true)])">新建生产计划</el-button></template>
+    <template #actions>
+      <el-button v-if="can('erp:mfg:view')" :disabled="desk.state.loading||!!desk.state.error" @click="preview=true">产能试排</el-button>
+      <el-button v-if="edit" type="primary" @click="open('创建计划','mfg/mrp/runs',[pick('bomId','生产商品与版本',items('boms')),pick('warehouseId','领料与收货仓',items('warehouses')),field('quantity','生产数量','integer'),field('due','计划完工日','date'),pick('projectId','所属项目',items('projects'),true)])">新建生产计划</el-button>
+    </template>
+    <CapacityPreview v-if="preview" :jobs="items('rows') as Job[]" :needs="items('needs')" :keyword="desk.state.search" @close="preview=false"/>
     <Grid :rows="plans" :cols="{id:'计划号',product_name:'商品',revision:'物料版本',warehouse_name:'仓库',qty:'计划数',gaps:'缺料种类',due:'完工日',project:'项目',parent_id:'上级计划',state:'状态'}" empty="发布物料清单后，即可创建生产计划">
       <template #detail="{row}">
         <h3>物料需求 · {{short(row.id)}}</h3>

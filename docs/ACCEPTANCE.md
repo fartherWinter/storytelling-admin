@@ -36,6 +36,8 @@ pwsh -NoProfile -File ./scripts/Run-All.ps1
 
 4.0 专项：`pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'Commercial,Warehouse,Operations,Accounting,ErpBrowser'`。`Warehouse` 同时验证工作台和经营推演；`Accounting` 新建临时 MySQL 库，独立验证开账、成本、过账与结账，不会启用主库账套。`ErpBrowser` 的新页面清单、截图和错误记录位于 `reports/erp-browser-results.json`。阶段内的账号、步骤、数值见[实施规格](ERP_4.md)。
 
+[4.1 经营与产能](ROADMAP_P37_PLUS.md)：前端依赖就绪后，在根目录执行 `node storytelling-ui/tests/decisions.mjs` 核对计算样例。服务启动后用 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module ErpBrowser` 验证周期切换、快照重算、导出、手机查单和产能试排。除原有页面截图外，查看 `business-review`、`business-risks-mobile`、`capacity-load` 三张专项截图。测试结束清理本轮工单、工艺、商品和经营快照。
+
 独立复测依次选 `-Module ERP`、`-Module Inventory`、`-Module Mall`；跨岗位交互选 `-Module Browser`。
 
 用两个独立浏览器会话体验[经营时间机](CHRONOS.md)：`keeper` 或 `admin` 选择演示商品推演并提审，`approver` 在「调拨审核」通过，原申请人确认执行。两位商城买家走[本地短信投递与 API](API_CONTRACT.md)，不从后台表单登录。会议的自动化测试使用浏览器虚拟采集设备，真人体验需授予浏览器麦克风与摄像头权限。

@@ -204,8 +204,10 @@ try {
   const page = await login(ledger ? 'keeper' : 'admin')
   if (erpPagesOnly) {
     phase = 'erp-pages'
-    const { checkNewPages } = await import('./erp-pages.mjs')
+    const { checkNewPages, checkDecisions } = await import('./erp-pages.mjs')
     results.pages = await checkNewPages(page, viewports, capture, record)
+    phase = 'decisions'
+    await checkDecisions(page, runId, viewports, capture, record)
   }
   if (ledger) {
     phase = 'ledger'

@@ -1,5 +1,13 @@
 # Chronos 阶段交付与验收
 
+## P37–P40 · 经营风险与生产试排
+
+[4.1 路线图、操作步骤与验收样例](ROADMAP_P37_PLUS.md)延续 P36 的经营快照和 P30 的生产计划。
+
+**2026-12-31 联合验收 `20261231-095342-0e4681`**：`pwsh -NoProfile -File ./scripts/Run-All.ps1 -Offline` 通过 22/22 阶段、312 项检查。Java 测试 236 项通过，跳过 1 项 DeepSeek 外部实调。前端类型检查与生产构建通过。`Browser`、`ErpBrowser` 分别保存 98、93 张截图，两份报告均为 0 错误、0 告警。未选 `Recovery`、`Ledger`、`Experiments`。
+
+本机证据在 `.local/acceptance/runs/20261231-095342-0e4681/`。`screenshots/business-review-1440x900.png` 显示首日新增缺料 9 件，`business-risks-mobile-390x844.png` 记录手机查单，`capacity-load-1440x900.png` 记录首日 480 分钟、次日 60 分钟。验收另核对 120% 产能下首日排完 540 分钟和试排后原工单不变。浏览器使用未开账环境；已开账现金差额、清单截断、90 天未排完等边界由 `node storytelling-ui/tests/decisions.mjs` 验证通过。
+
 ## P17–P36 · 综合 ERP 4.0
 
 从[综合版规格](ERP_4.md)进入各阶段的菜单、接口、数据与验收表。业务环境使用 `Start-All.ps1 -Mode Business` 独立启动，默认 `Run-All.ps1` 只向验收环境写入测试样本。
