@@ -1,5 +1,25 @@
 # 本地联调 API 契约
 
+## 4.2 增量读取
+
+以下为网关后的业务路径，沿用原会话及响应封装。表中均为 GET；多项权限以「且」连接时须全部具备。没有新增写端点。旧工单无参请求、推演创建和重算、原始逐日 CSV 继续可用。
+
+|路径|权限与参数|响应及限制|
+|---|---|---|
+|`/erp/mfg/work-orders`|`erp:mfg:plan` 或 `erp:mfg:jobs`。传 `page` 才启用新模式，正整数；`size` 1–100 默认 15；`keyword` 最长 100，匹配完整或部分工单号、商品名或编码；`state` 为原工单状态；`shop=true` 排除计划中和作废|`total,rows`，创建时间和 ID 倒序，计划含 `gaps` 种数；页外占用仍参与。不返回全部历史明细。|
+|`/erp/mfg/work-orders/{id}`|同上，完整 UUID|`job,needs,reports,moves`，`needs` 含 `issued,available,inbound,prior_need,shortage,purchase_id,child_id`。|
+|`/erp/mfg/work-orders/options`|同上，必选 `group=plan/dispatch/issue` 之一|分别取计划基础资料、派工设备与员工、领料批次。|
+|`/erp/mfg/work-orders/{id}/purchases`|`erp:mfg:plan` 且 `erp:purchase:list`|查看同仓同料有效采购余量与本单直接关联采购；`linked` 区分关联，`remaining` 只在有效状态下抵扣。|
+|`/erp/mfg/work-orders/schedule`|`erp:mfg:plan` 且 `erp:mfg:view`|`asOf,jobs,needs,centers,steps,devices`。`needs` 为未领齐项，`shortage` 按交期，`ready_on` 为可靠齐套日，空值见 `reason`。与列表筛选无关。|
+|`/erp/accounting/costs`|沿用 `erp:accounting:cost` 和必填 `period`|`costs` 行增加可空 `orderId`。仅兼有 `erp:settlement:list` 且能按库存业务号匹配采销原单时有值。|
+|`/erp/accounting/pending-sources`|`erp:accounting:cost` 且 `erp:settlement:list`|待同步库存、原单收付，带库存业务号或流水、原单 ID（有关联时）。未开账先核期初。|
+|`/erp/accounting/sources/{orderId}`|上述两权且 `erp:accounting:voucher`、`erp:accounting:cash`|`fulfilled,settled` 为明细汇总的净履约、净核销，`balance` 为原单余额。`fulfillmentDifference,settlementDifference` 分别为原单金额减明细汇总；`difference` 为过账往来与应记金额之差，尚不能比对时为空。`state,rows` 提供状态和逐笔依据。|
+|`/erp/insights/shortages`|`erp:insights:view`；`horizon=7/30/90`，默认 30|按查询时点重新计算当前基线，`page` 默认 1，`size` 1–100 默认 100。|
+|`/erp/scenarios/business/{id}/shortages`|`erp:insights:view` 且本人快照；`scenario=baseline`（默认）或 `stress`，分页同上|两类缺料端点均返回 `total,rows`，总数按物料行。含事件 `date`、原 `due`、类型、完整单号、商品仓键、来源、需求、可用、预留、分配、差额和预计采购。旧快照 `source` 可空。|
+|`/erp/scenarios/business/{id}/review`|沿用本人及经营查看权限；仅返回有相应计划、采购或销售列表权限的执行明细|保留 `day,partial,expected,revenue,cash`，增加 `from,until,asOf,cashDifference,execution`。`execution` 按完整单据、类型和商品仓键匹配，`expected,stress,actual,difference` 单位为件，`links` 为当前关联。未开账现金可缺省。|
+
+转采购需求和转半成品计划均由用户在当前计划确认，仍调用原 `POST /erp/mfg/mrp/supply`；权限、参数、请求编号和事务约束见[生产说明](ERP_OPERATIONS.md)。计算时点及样例见[4.2 口径表](ERP_42.md)。
+
 [4.0 菜单与接口索引](ERP_4.md)覆盖工作台、仓储与经营推演；[销售采购](ERP_COMMERCIAL.md)、[财务](ERP_ACCOUNTING.md)、[生产与项目](ERP_OPERATIONS.md)列出其余接口与验收样例。Business 通过 `http://127.0.0.1:20100/api` 提供同一组管理端接口，买家模拟支付与本地短信只在验收环境使用。
 
 本文描述 `acceptance` 环境通过 [Gateway 路由](../gateway/src/main/resources/application-acceptance.yml) 接入的业务流程。默认 HTTP 根地址为 `http://127.0.0.1:18100/api`，以下路径均接在此地址后；例如 `POST /erp/customer/page` 实际请求 `/api/erp/customer/page`。启用端口偏移后以 `.local/acceptance/environment.json` 为准。UI 默认在 `http://127.0.0.1:13000`，通过同源 `/api` 代理访问。

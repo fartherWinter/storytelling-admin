@@ -71,7 +71,7 @@ onMounted(() => {
 function handleLogin() {
   if (loginLoading.value || captchaLoading.value || !loginForm.value.uuid) return
   loginFormRef.value.validate(valid => {
-    if (valid) {
+    if (valid && !loginLoading.value) {
       loginLoading.value = true
       service.post('/sys/login/login', {
         userName: loginForm.value.username,
@@ -83,9 +83,6 @@ function handleLogin() {
           setToken(res.data.key)
           ElMessage.success('登录成功')
           router.push('/')
-        } else {
-          ElMessage.error(res.msg || '用户名、密码或验证码错误')
-          getCaptcha()
         }
       }).catch(getCaptcha).finally(() => {
         loginLoading.value = false

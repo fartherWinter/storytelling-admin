@@ -38,7 +38,7 @@ public class TradePosting {
             LEFT JOIN erp_trade_line l ON l.id=m.line_id LEFT JOIN erp_trade_order o ON o.id=l.order_id
             WHERE s.source IS NULL ORDER BY i.id
             """;
-    public Map<String,Object> overview(String period) {
+    public Map<String,Object> overview(String period,boolean showOrder) {
         return Map.of("pending",db.queryForList(PENDING),
                 "pendingLabor",db.queryForObject("SELECT COUNT(*) "+LABOR,Integer.class),
                 "pendingJobs",db.queryForObject("SELECT COUNT(*) "+COMPLETED,Integer.class),
@@ -49,10 +49,12 @@ public class TradePosting {
                     WHERE s.quantity>0 ORDER BY product,warehouse
                     """),
                 "costs",db.queryForList("""
-                    SELECT c.*,p.product_name product,w.warehouse_name warehouse,c.revenue-c.cost profit
+                    SELECT c.*,p.product_name product,w.warehouse_name warehouse,c.revenue-c.cost profit,l.order_id orderId
                     FROM erp_fin_cost c JOIN erp_product p ON p.product_id=c.product_id JOIN erp_warehouse w ON w.id=c.warehouse_id
+                    LEFT JOIN erp_trade_movement m ON m.business_no=c.business_no AND ?=1
+                    LEFT JOIN erp_trade_line l ON l.id=m.line_id
                     WHERE c.period=? ORDER BY c.log_id DESC LIMIT 500
-                    """,period),
+                    """,showOrder,period),
                 "pendingCash",db.queryForObject("""
                     SELECT COUNT(*) FROM erp_trade_entry e LEFT JOIN erp_fin_source s ON s.source=CONCAT('T:',e.id)
                     WHERE s.source IS NULL AND e.event_type IN ('SETTLE','REFUND')

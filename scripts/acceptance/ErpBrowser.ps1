@@ -27,11 +27,25 @@ COMMIT;
         Invoke-BrowserChecks -RunId $RunId -Only @('erp-pages')
         $unchanged=Invoke-DevSql "SELECT COUNT(*) FROM erp_ops_job WHERE bom_id='$bom' AND state='PLAN' AND stage=1 AND due=CURRENT_DATE;"
         Assert-Check ($unchanged -eq 2) 'P39: preview preserves both work orders'
+        $preserved=Invoke-DevSql @"
+SELECT COUNT(*) FROM erp_ops_need n JOIN erp_ops_job j ON j.id=n.job_id
+ WHERE j.bom_id='$bom' AND j.device_id IS NULL AND n.qty=j.qty AND n.issued=0
+ AND NOT EXISTS(SELECT 1 FROM erp_ops_stock s WHERE s.job_id=j.id)
+ AND NOT EXISTS(SELECT 1 FROM erp_inventory_log l WHERE l.product_id=n.product_id)
+ AND NOT EXISTS(SELECT 1 FROM erp_ops_device d WHERE d.center_id='$center');
+"@
+        Assert-Check ($preserved -eq 2) 'P49: no dispatch, device, material issue or stock writes'
+        $receipts=Invoke-DevSql "SELECT COUNT(*) FROM erp_business_scenario WHERE name='retry-$RunId';"
+        Assert-Check ($receipts -eq 1) 'P42: lost response produced only one persisted snapshot'
+        $linked=Invoke-DevSql "SELECT COUNT(*) FROM erp_purchase_request r JOIN erp_ops_need n ON r.id=n.purchase_id WHERE n.job_id='$second' AND r.quantity=4;"
+        Assert-Check ($linked -eq 1) 'P48: one confirmed shortage links to a real request'
     } finally {
         Invoke-DevSql @"
 START TRANSACTION;
-DELETE FROM erp_business_scenario WHERE name='$tag' AND owner_id=(SELECT user_id FROM sys_user WHERE user_name='admin');
+DELETE FROM erp_business_scenario WHERE name IN ('$tag','retry-$RunId') AND owner_id=(SELECT user_id FROM sys_user WHERE user_name='admin');
+DELETE e FROM erp_ops_event e JOIN erp_ops_need n ON e.id=n.purchase_id WHERE n.job_id='$second';
 DELETE FROM erp_ops_need WHERE job_id IN ('$first','$second');
+DELETE r FROM erp_purchase_request r JOIN erp_product p ON p.product_id=r.product_id WHERE p.product_code='$tag-M';
 DELETE FROM erp_ops_job WHERE bom_id='$bom';
 DELETE FROM erp_ops_route WHERE bom_id='$bom';
 DELETE FROM erp_ops_part WHERE bom_id='$bom';
@@ -43,5 +57,5 @@ COMMIT;
     }
     $summary=Get-Content -LiteralPath (Join-Path $script:ReportDir 'erp-browser-results.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     Assert-Check ($summary.runId -eq $RunId -and $summary.passed -and $summary.pages.Count -gt 0 -and
-        $summary.screenshots.Count -eq $summary.pages.Count*$summary.viewports.Count+3) "ERP: $($summary.pages.Count) routes across $($summary.viewports.Count) viewports and three decision views"
+        $summary.screenshots.Count -eq $summary.pages.Count*$summary.viewports.Count+6) "ERP: $($summary.pages.Count) routes across $($summary.viewports.Count) viewports and six decision views"
 }

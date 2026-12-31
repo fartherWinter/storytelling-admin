@@ -8,19 +8,23 @@ const s=props.desk.state
   <section class="page ops">
     <header class="page-header">
       <div><h2>{{title}}</h2><p class="muted">{{subtitle}}</p></div>
-      <div class="ops-actions"><el-button :icon="Refresh" :loading="s.loading" @click="desk.load">刷新</el-button><slot name="actions"/></div>
+      <div class="ops-actions"><el-button :icon="Refresh" :loading="s.loading" @click="desk.load()">刷新</el-button><slot name="actions"/></div>
     </header>
     <div class="toolbar">
-      <el-input v-model.trim="s.search" :placeholder="search||'按名称、编号搜索'" :prefix-icon="Search" clearable style="width:min(330px,100%)"/>
+      <el-input v-model.trim="s.search" :placeholder="search||'按名称、编号搜索'" :prefix-icon="Search" clearable style="width:min(330px,100%)" @input="desk.search(1,250)" @keyup.enter="desk.search()"/>
       <slot name="filters"/>
-      <span class="muted">共 {{desk.rows.value.length}} 条</span>
+      <el-button v-if="s.scope" @click="s.status='';s.search='';desk.search()">清空筛选</el-button>
+      <span class="muted">共 {{s.scope?s.total:desk.rows.value.length}} 条</span>
     </div>
     <el-alert v-if="s.error" type="error" :title="s.error" :closable="false"/>
-    <section v-else v-loading="s.loading"><slot/></section>
-    <el-dialog v-if="s.dialog" :model-value="true" :title="s.dialog" :width="s.wide?'850px':'500px'" append-to-body :close-on-click-modal="false" :show-close="!s.saving" :close-on-press-escape="!s.saving" @close="s.dialog=''">
+    <section v-else v-loading="s.loading||s.optionsBusy">
+      <slot/>
+      <el-pagination v-if="s.scope&&s.total>15" :current-page="s.page" :page-size="15" :total="s.total" layout="prev,pager,next" :pager-count="5" @current-change="desk.search($event)"/>
+    </section>
+    <el-dialog v-if="s.dialog" :model-value="true" :title="s.dialog" :width="s.wide?'850px':'500px'" top="4vh" append-to-body :close-on-click-modal="false" :show-close="!s.saving" :close-on-press-escape="!s.saving" @close="s.dialog=''">
       <el-form label-position="top" class="ops-form" :disabled="s.saving" @submit.prevent="desk.submit">
-        <p v-if="s.hint" class="ops-note">{{s.hint}}</p>
-        <el-form-item v-for="f in s.fields" :key="f.key" :label="f.label+(f.optional?'（选填）':'')" :required="!f.optional">
+        <p v-if="s.hint" class="ops-note" style="overflow-wrap:anywhere">{{s.hint}}</p>
+        <el-form-item v-for="f in s.fields" :key="f.key" :data-field="f.key" :error="s.invalid===f.key&&!s.draft[f.key]?'请填写'+f.label:''" :label="f.label+(f.optional?'（选填）':'')" :required="!f.optional">
           <el-select v-if="f.type==='choice'" v-model="s.draft[f.key]" :placeholder="'请选择'+f.label" :clearable="f.optional" filterable>
             <el-option v-for="item in f.choices" :key="item.id" :value="item.id" :label="item.name" />
           </el-select>

@@ -20,6 +20,12 @@ export async function checkRequestErrors(browser, baseURL) {
     const errors = page.locator('.el-message--error .el-message__content')
     await errors.nth(1).waitFor()
     assert.deepEqual(await errors.allInnerTexts(), ['密码错误', '验证码服务暂不可用'])
+    await errors.first().waitFor({state:'hidden'})
+    await page.route('**/sys/login/captchaImage', route => route.abort())
+    await page.getByRole('button',{name:'重新获取'}).click()
+    await errors.first().waitFor()
+    assert.equal(await errors.count(),1)
+    assert.match(await errors.innerText(),/网络/)
   } finally {
     await page.close()
   }

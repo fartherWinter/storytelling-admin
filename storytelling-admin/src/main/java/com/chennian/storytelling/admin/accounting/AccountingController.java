@@ -32,6 +32,7 @@ public class AccountingController {
     private final AssetLedger assets;
     private final BudgetService budgets;
     private final Statements statements;
+    private final Reconciliation reconciliation;
     public record Tx<T>(UUID id,T data) {}
     private static long actor() {return SecurityUtils.getUserId();}
 
@@ -70,7 +71,15 @@ public class AccountingController {
     @PostMapping("/centers") @SaCheckPermission("erp:accounting:configure")
     public ServerResponseEntity<?> center(@RequestBody Tx<Center> tx) {return write(tx,"center",()->books.center(tx.data));}
     @GetMapping("/costs") @SaCheckPermission("erp:accounting:cost")
-    public ServerResponseEntity<?> costs(@RequestParam String period) {return success(posting.overview(period));}
+    public ServerResponseEntity<?> costs(@RequestParam String period) {
+        return success(posting.overview(period,StpUtil.hasPermission("erp:settlement:list")));
+    }
+    @GetMapping("/pending-sources")
+    @SaCheckPermission({"erp:accounting:cost","erp:settlement:list"})
+    public ServerResponseEntity<?> pendingSources(){return success(reconciliation.pending());}
+    @GetMapping("/sources/{orderId}")
+    @SaCheckPermission({"erp:settlement:list","erp:accounting:cost","erp:accounting:voucher","erp:accounting:cash"})
+    public ServerResponseEntity<?> sources(@PathVariable UUID orderId){return success(reconciliation.trace(orderId.toString()));}
     @PostMapping("/sync") @SaCheckPermission("erp:accounting:sync")
     public ServerResponseEntity<?> sync(@RequestBody Tx<Map<Long, BigDecimal>> tx) {return write(tx,"sync",()->posting.sync(tx.data,actor()));}
 

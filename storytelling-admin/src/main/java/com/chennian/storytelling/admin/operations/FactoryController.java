@@ -22,6 +22,7 @@ import static com.chennian.storytelling.common.response.ServerResponseEntity.suc
 @RequestMapping("/erp/mfg")
 public class FactoryController extends Operations {
     private final TradeOrders orders;
+    private final WorkOrderQueries queries;
 
     @GetMapping("/boms") @SaCheckPermission("erp:mfg:view")
     public ServerResponseEntity<?> engineering() {
@@ -74,42 +75,35 @@ public class FactoryController extends Operations {
         });
     }
 
-    private static final String NEEDS="""
-        SELECT n.*,p.product_name,p.product_code,COALESCE(s.available_quantity,0) available,
-        COALESCE((SELECT SUM(t.quantity-t.fulfilled) FROM erp_trade_line t JOIN erp_trade_order o ON o.id=t.order_id
-            AND o.revision=t.revision WHERE o.kind='PURCHASE' AND o.state IN ('APPROVED','PARTIAL')
-            AND t.product_id=n.product_id AND t.warehouse_id=j.warehouse_id AND o.delivery_on<=j.due),0) inbound,
-        COALESCE((SELECT SUM(GREATEST(x.qty-x.issued,0)) FROM erp_ops_need x JOIN erp_ops_job earlier ON x.job_id=earlier.id
-            WHERE x.product_id=n.product_id AND earlier.warehouse_id=j.warehouse_id AND earlier.state IN ('PLAN','READY','RUNNING')
-            AND (earlier.due,earlier.created_at,earlier.id)<(j.due,j.created_at,j.id)),0) prior_need
-        FROM erp_ops_need n JOIN erp_ops_job j ON j.id=n.job_id JOIN erp_product p ON p.product_id=n.product_id
-        LEFT JOIN erp_inventory s ON s.product_id=n.product_id AND s.warehouse_id=j.warehouse_id
-        """;
-    private static int shortage(Map<String,Object> row) {
-        long free=Math.max(0,num(row,"available")+num(row,"inbound")-num(row,"prior_need"));
-        return (int)Math.max(0,num(row,"qty")-num(row,"issued")-free);
-    }
-    @GetMapping("/work-orders") @SaCheckPermission(value={"erp:mfg:plan","erp:mfg:jobs"},mode=SaMode.OR)
+    @GetMapping(value="/work-orders",params="!page") @SaCheckPermission(value={"erp:mfg:plan","erp:mfg:jobs"},mode=SaMode.OR)
     public ServerResponseEntity<?> jobs() {
-        var needs=list(NEEDS+" ORDER BY j.due,p.product_code"); needs.forEach(r->r.put("shortage",shortage(r)));
-        var result=new LinkedHashMap<String,Object>();
-        result.put("needs",needs); result.put("warehouses",warehouses()); result.put("employees",employees()); result.put("lots",lots());
-        result.put("devices",list("SELECT id,name,center_id,state FROM erp_ops_device ORDER BY name"));
-        result.put("projects",list("SELECT id,name FROM erp_ops_project WHERE delivered IS NULL"));
-        result.put("boms",list("SELECT b.id,CONCAT(p.product_code,' · ',p.product_name,' / V',b.revision) name FROM erp_ops_bom b JOIN erp_product p ON p.product_id=b.product_id WHERE b.active=1 AND p.status=1"));
-        result.put("rows",list("""
-            SELECT j.*,p.product_name,p.product_code,b.revision,w.warehouse_name,r.title,r.center_id,c.name center,e.name employee,
-                r.minutes*j.qty planned_minutes,c.capacity,pr.name project,
-                (SELECT SUM(n.price*n.issued) FROM erp_ops_need n WHERE n.job_id=j.id) material,
-                COALESCE((SELECT SUM(a.amount) FROM erp_ops_charge a WHERE a.job_id=j.id AND a.state='APPROVED'),0) labor
-            FROM erp_ops_job j JOIN erp_ops_bom b ON j.bom_id=b.id JOIN erp_product p ON p.product_id=b.product_id
-            JOIN erp_warehouse w ON w.id=j.warehouse_id JOIN erp_ops_route r ON r.bom_id=j.bom_id AND r.seq=j.stage
-            JOIN erp_ops_center c ON c.id=r.center_id LEFT JOIN erp_ops_project pr ON pr.id=j.project_id
-            LEFT JOIN erp_ops_employee e ON e.id=j.employee_id ORDER BY j.created_at DESC
-            """));
-        result.put("reports",list("SELECT a.*,r.title,e.name FROM erp_ops_report a JOIN erp_ops_job j ON a.job_id=j.id JOIN erp_ops_route r ON r.bom_id=j.bom_id AND r.seq=a.seq JOIN erp_ops_employee e ON e.id=a.employee_id ORDER BY a.reported DESC"));
-        result.put("moves",list("SELECT s.*,p.product_name FROM erp_ops_stock s JOIN erp_product p ON p.product_id=s.product_id WHERE s.action<>'M' ORDER BY s.created_at DESC"));
-        return success(result);
+        return success(queries.jobs());
+    }
+    @GetMapping(value="/work-orders",params="page")
+    @SaCheckPermission(value={"erp:mfg:plan","erp:mfg:jobs"},mode=SaMode.OR)
+    public ServerResponseEntity<?> page(@RequestParam int page,@RequestParam(defaultValue="15") int size,
+            @RequestParam(defaultValue="") String keyword,@RequestParam(defaultValue="") String state,
+            @RequestParam(defaultValue="false") boolean shop){
+        return success(queries.page(page,size,keyword,state,shop));
+    }
+    @GetMapping("/work-orders/{id}")
+    @SaCheckPermission(value={"erp:mfg:plan","erp:mfg:jobs"},mode=SaMode.OR)
+    public ServerResponseEntity<?> detail(@PathVariable UUID id){
+        return success(queries.detail(id));
+    }
+    @GetMapping("/work-orders/{id}/purchases")
+    @SaCheckPermission({"erp:mfg:plan","erp:purchase:list"})
+    public ServerResponseEntity<?> purchases(@PathVariable UUID id){
+        return success(queries.purchases(id));
+    }
+    @GetMapping("/work-orders/options")
+    @SaCheckPermission(value={"erp:mfg:plan","erp:mfg:jobs"},mode=SaMode.OR)
+    public ServerResponseEntity<?> options(@RequestParam String group){
+        return success(queries.options(group));
+    }
+    @GetMapping("/work-orders/schedule") @SaCheckPermission({"erp:mfg:plan","erp:mfg:view"})
+    public ServerResponseEntity<?> schedule(){
+        return success(queries.schedule());
     }
     private void plan(String id,String bom,long warehouse,int qty,LocalDate due,String project,String parent) {
         activeProject(project);
@@ -136,14 +130,14 @@ public class FactoryController extends Operations {
                 db.update("UPDATE erp_ops_job SET state=? WHERE id=?","release".equals(action)?"READY":"CANCELLED",id); return;
             }
             long product=i.key("productId"), warehouse=num(job,"warehouse_id");
-            var need=one(NEEDS+" WHERE n.job_id=? AND n.product_id=?",id,product);
-            int qty=shortage(need);
-            require(qty>0 && qty==i.positive("quantity") && need.get("purchase_id")==null && need.get("child_id")==null,"净需求已变化或已转单，请刷新");
-            if(need.get("source_bom")==null) {
+            var need=queries.supply(id,product);
+            int qty=need.shortage();
+            require(qty>0 && qty==i.positive("quantity") && need.purchase()==null && need.child()==null,"净需求已变化或已转单，请刷新");
+            if(need.bom()==null) {
                 orders.request(new TradeOrders.Request(UUID.fromString(i.id()),product,warehouse,qty,"生产计划 "+id),actor());
                 db.update("UPDATE erp_ops_need SET purchase_id=? WHERE job_id=? AND product_id=?",i.id(),id,product);
             } else {
-                plan(i.id(),(String)need.get("source_bom"),warehouse,qty,LocalDate.parse(job.get("due").toString()),(String)job.get("project_id"),id);
+                plan(i.id(),need.bom(),warehouse,qty,LocalDate.parse(job.get("due").toString()),(String)job.get("project_id"),id);
                 db.update("UPDATE erp_ops_need SET child_id=? WHERE job_id=? AND product_id=?",i.id(),id,product);
             }
         });

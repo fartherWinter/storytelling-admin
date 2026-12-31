@@ -177,6 +177,33 @@ async function workbench() {
   await row.click()
   await page.getByRole('button',{name:'推演补货方案'}).click()
   await page.getByTestId('planning').waitFor()
+  for (const size of [viewports[2],viewports[0],viewports[1]]) {
+    await page.setViewportSize(size)
+    if(size.width!==390){
+      await row.click()
+      await page.getByRole('button',{name:'推演补货方案'}).click()
+      await page.getByTestId('planning').waitFor()
+    }
+    const back=page.getByRole('button',{name:'返回库存预警',exact:true})
+    await back.focus()
+    await page.keyboard.press('Enter')
+    // 返回时先挂载缓存的行，刷新结束后再确认选中项。
+    await page.locator('.desk-tabs button[aria-pressed=true] strong').filter({hasText:/^\d+$/}).waitFor({state:'attached'})
+    await page.locator('.task-rows .el-loading-mask').first().waitFor({state:'detached'})
+    await page.locator('.desk-tabs strong').filter({hasText:'—'}).first().waitFor({state:'detached'})
+    await page.getByTestId('task-detail').locator('.position').first().waitFor()
+    if(size.width===390)await page.getByRole('button',{name:/返回库存预警/}).click()
+    assert.equal(await search.inputValue(),'DEMO-NB-015')
+    assert.equal(await row.getAttribute('aria-pressed'),'true')
+    await capture(page,'alert-return')
+  }
+  await search.fill('P43-no-matching-product')
+  await search.press('Enter')
+  await page.getByText('未找到匹配记录').waitFor()
+  await search.fill('')
+  await search.press('Enter')
+  await page.locator('button.task-grid').nth(2).waitFor()
+  record('P43: keyboard return to selected stock warning, empty and cleared filters at 3 viewports')
   await page.setViewportSize(viewports[0])
   await page.goto('/#/dashboard/index')
   await page.getByRole('button',{name:/新建入库/}).click()
@@ -191,6 +218,14 @@ async function layouts(page) {
     for (const [name, path, selector] of pages) {
       await page.goto(`/#/${path}`)
       await verifyPage(page, path, selector)
+      if(name==='dashboard'){
+        const tabs=page.locator('.desk-tabs')
+        assert.ok(await tabs.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Clipped dashboard tasks')
+        const last=tabs.getByRole('button').last()
+        await last.click()
+        assert.equal(await last.getAttribute('aria-pressed'),'true')
+        await tabs.getByRole('button').first().click()
+      }
       await page.evaluate(() => Promise.all(document.getAnimations()
         .filter(a => a.effect?.getTiming().iterations === 1).map(a => a.finished.catch(() => {}))))
       await capture(page, name)
@@ -204,10 +239,12 @@ try {
   const page = await login(ledger ? 'keeper' : 'admin')
   if (erpPagesOnly) {
     phase = 'erp-pages'
-    const { checkNewPages, checkDecisions } = await import('./erp-pages.mjs')
+    const { checkNewPages, checkDecisions, checkRecovery } = await import('./erp-pages.mjs')
     results.pages = await checkNewPages(page, viewports, capture, record)
     phase = 'decisions'
     await checkDecisions(page, runId, viewports, capture, record)
+    phase = 'recovery'
+    await checkRecovery(page.context(),runId,record,capture)
   }
   if (ledger) {
     phase = 'ledger'

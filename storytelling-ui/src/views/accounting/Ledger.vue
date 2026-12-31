@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PendingSources from './PendingSources.vue'
 import {computed,ref,watch} from 'vue'
 import {ElMessageBox} from 'element-plus'
 import {amount,labels,permitted,read,useBooks,type Row} from '@/api/accounting'
@@ -76,6 +77,7 @@ function csv(){
     <template v-if="tab==='periods'">
       <h3>结账前检查</h3>
       <div class="finance-stats"><div v-for="(n,k) in data.checks" :key="k"><small>{{k}}</small><strong :style="{color:n?'var(--el-color-warning)':'var(--el-color-success)'}">{{n||'通过'}}</strong></div></div>
+      <PendingSources/>
       <div class="finance-tools"><el-button v-if="permitted('close')" type="primary" :loading="saving" :disabled="!data.checks||Object.values(data.checks).some(Number)" @click="close">结转损益并结账</el-button>
         <span class="finance-hint">结账后不可回写，当前月份的损益会保留在利润表。</span></div>
       <el-table :data="settings.periods"><el-table-column prop="period" label="期间"/><el-table-column label="状态"><template #default="{row}">{{row.closed_at?'已结账':'开放'}}</template></el-table-column>

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
 import {ElMessage} from 'element-plus'
+import {can} from '@/utils/permission'
 import AccountingPage from './AccountingPage.vue'
 import {amount,labels,permitted,read,useBooks,type Row} from '@/api/accounting'
 const {settings,data,tab,error,loading,saving,load,send}=useBooks(['cash','bank','invoices'],t=>read(t==='cash'?'funds':t))
 const dialog=ref(''),form=ref<Row>({}),splits=ref<Record<string,number>>({}),csv=ref('')
+const validate=ref(false)
 const partners=computed(()=>(data.value.partners||[]).filter((r:Row)=>r.kind===form.value.kind))
 const orders=computed<Row[]>(()=>(data.value.orders||[]).filter((r:Row)=>r.kind===form.value.kind&&r.partnerId===form.value.partnerId&&r.balance>0))
 const chosen=computed(()=>orders.value.map(r=>({orderId:r.id,amount:splits.value[r.id]})).filter(s=>s.amount>0))
@@ -13,6 +15,7 @@ const candidates=(r:Row)=>(data.value.lines||[]).filter((l:Row)=>r.account===l.a
 const cashLabels:Record<string,string>={SALE:'收款',PURCHASE:'付款',TRANSFER:'转账'}
 watch(tab,()=>dialog.value='')
 function start(name:string,row?:Row) {
+  validate.value=false
   dialog.value=name
   splits.value={}
   form.value={kind:'SALE',account:'1002',target:'1001',note:'',amount:0,rate:0}
@@ -23,6 +26,8 @@ async function submit() {
   const f=form.value
   let ok=false
   if(tab.value==='cash') {
+    validate.value=true
+    if(!f.cashId&&(!(f.amount>0)||(f.kind!=='TRANSFER'&&!f.partnerId)))return
     ok=f.cashId?await send('allocations',{cashId:f.cashId,splits:chosen.value}):await send('funds',{...f,splits:chosen.value})
   }else if(tab.value==='invoices')ok=await send('invoices',f)
   else {
@@ -58,7 +63,10 @@ async function file(e:Event){
         </template></el-table-column>
       </el-table>
       <h3>核销明细</h3>
-      <el-table :data="data.allocations"><el-table-column label="资金单" prop="cash_id" min-width="160" show-overflow-tooltip/><el-table-column label="订单号" prop="order_no" min-width="165"/><el-table-column prop="amount" label="核销金额" align="right" min-width="110"/></el-table>
+      <p>资金登记即时过账，分摊只核销往来，不再次收付款。</p>
+      <el-table :data="data.allocations"><el-table-column label="资金单" prop="cash_id" min-width="160" show-overflow-tooltip/><el-table-column label="订单号" min-width="165">
+        <template #default="{row}"><router-link v-if="can('erp:settlement:list')" :to="{path:'/trade/settlements',query:{orderId:row.order_id,from:'cash'}}">{{row.order_no}}</router-link><span v-else>{{row.order_no}}</span></template>
+      </el-table-column><el-table-column label="核销金额" align="right" min-width="110"><template #default="{row}">{{amount(row.amount)}}</template></el-table-column></el-table>
     </template>
     <template v-if="tab==='bank'">
       <h3>银行流水匹配</h3>
@@ -94,8 +102,8 @@ async function file(e:Event){
           <template v-if="!form.cashId"><el-form-item label="业务"><el-radio-group v-model="form.kind" @change="form.partnerId=undefined;splits={}"><el-radio-button v-for="(v,k) in cashLabels" :key="k" :value="k">{{v}}</el-radio-button></el-radio-group></el-form-item>
             <div class="finance-grid"><el-form-item label="资金账户"><el-select v-model="form.account"><el-option v-for="r in data.funds" :key="r.code" :value="r.code" :label="r.name"/></el-select></el-form-item>
               <el-form-item v-if="form.kind==='TRANSFER'" label="转入账户"><el-select v-model="form.target"><el-option v-for="r in data.funds" :key="r.code" :value="r.code" :label="r.name"/></el-select></el-form-item>
-              <el-form-item v-else label="往来单位"><el-select filterable v-model="form.partnerId" @change="splits={}"><el-option v-for="r in partners" :key="r.id" :value="r.id" :label="r.name"/></el-select></el-form-item>
-              <el-form-item label="实际金额"><el-input-number v-model="form.amount" :min="0" :controls="false" :precision="2"/></el-form-item>
+              <el-form-item v-else label="往来单位" :error="validate&&!form.partnerId?'请选择往来单位':''"><el-select filterable v-model="form.partnerId" @change="splits={}"><el-option v-for="r in partners" :key="r.id" :value="r.id" :label="r.name"/></el-select></el-form-item>
+              <el-form-item label="实际金额" :error="validate&&!(form.amount>0)?'请输入大于零的金额':''"><el-input-number v-model="form.amount" :min="0" :controls="false" :precision="2"/></el-form-item>
               <el-form-item label="收付凭据或摘要"><el-input v-model.trim="form.note" maxlength="200"/></el-form-item>
             </div>
           </template>

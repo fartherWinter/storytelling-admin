@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getToken, removeToken } from '@/utils/auth'
+import { failureText } from './feedback'
 
 // 创建axios实例
 const service = axios.create({
@@ -8,8 +9,22 @@ const service = axios.create({
   timeout: 10000, // 请求超时时间
 })
 
-function showRequestError(message) {
-  ElMessage({ message, type: 'error', duration: 5000 })
+let sessionPrompt
+function reject(config, data, status, code) {
+  const expired = status === 401 || ['401', '402', 'A00004'].includes(String(data?.code))
+  const error = new Error(expired ? '登录已过期，请重新登录' : failureText(data?.msg || data?.message, status, code))
+  error.name = expired ? 'SessionExpired' : 'RequestError'
+  if (expired) {
+    sessionPrompt ??= ElMessageBox.confirm(error.message, '登录提示', {
+      confirmButtonText: '重新登录', cancelButtonText: '取消', type: 'warning'
+    }).then(() => {
+      removeToken()
+      location.hash = '#/login'
+    }).catch(() => {}).finally(() => { sessionPrompt = undefined })
+  } else if (!config?.inlineError) {
+    ElMessage({ message: error.message, type: 'error', duration: 5000 })
+  }
+  return Promise.reject(error)
 }
 
 // 请求拦截器
@@ -26,9 +41,7 @@ service.interceptors.request.use(
     return config
   },
   error => {
-    // 对请求错误做些什么
-    console.error(error)
-    return Promise.reject(error)
+    return reject(error.config, null, 0, error.code)
   }
 )
 
@@ -42,58 +55,9 @@ service.interceptors.response.use(
       return response
     }
     
-    // 如果返回的状态码不是200，说明接口有问题，需要提示
-    if (String(res.code) !== '200') {
-      const message = res.msg || res.message || '系统错误'
-      showRequestError(message)
-      
-      // sa-token特定状态码处理
-      // 401: 未登录; 402: token无效; 403: 没有权限
-      if (['401', '402', 'A00004'].includes(String(res.code))) {
-        // 重新登录
-        ElMessageBox.confirm('您已被登出，请重新登录', '确认登出', {
-          confirmButtonText: '重新登录',
-          cancelButtonText: '取消',
-          type: 'warning'
-        }).then(() => {
-          // 清除用户信息并跳转到登录页
-          // store.dispatch('user/resetToken').then(() => {
-          //   location.reload()
-          // })
-          removeToken()
-          location.hash = '#/login'
-        }).catch(() => {})
-      }
-      return Promise.reject(new Error(message))
-    } else {
-      return res
-    }
+    return String(res?.code) === '200' ? res : reject(response.config, res, response.status)
   },
-  error => {
-    console.error('请求错误:', error.response?.status || error.code)
-    // 处理sa-token特定错误
-    if (error.response) {
-      const status = error.response.status
-      if (status === 401) {
-        // 未登录或token已过期
-        ElMessageBox.confirm('您的登录已过期，请重新登录', '登录提示', {
-          confirmButtonText: '重新登录',
-          cancelButtonText: '取消',
-          type: 'warning'
-        }).then(() => {
-          // 清除token并跳转到登录页
-          removeToken()
-          location.hash = '#/login'
-        }).catch(() => {})
-      } else {
-        const data = error.response.data
-        showRequestError(data?.message || data?.msg || error.message || '请求失败')
-      }
-    } else {
-      showRequestError(error.message || '请求失败')
-    }
-    return Promise.reject(error)
-  }
+  error => reject(error.config, error.response?.data, error.response?.status, error.code)
 )
 
 export default service

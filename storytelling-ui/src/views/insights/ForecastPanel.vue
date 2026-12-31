@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import StockChart from '../chronos/StockChart.vue'
 import RiskOrders from './RiskOrders.vue'
-import { cashDifference, forecast, forecastCsv, type Result, type Review } from './projection'
+import ExecutionReview from './ExecutionReview.vue'
+import { cashDifference, forecast, forecastCsv, type Result, type Review, type ScenarioName } from './projection'
 
 const props = defineProps<{ base:Result; stress?:Result; review?:Review; id?:string }>()
 const metrics = [
@@ -21,11 +22,22 @@ const series = computed(() => {
 const chart = ref<'net'|'added'|'margin'>('net')
 const lines = computed(() => series.value.map(s => ({name:s.label, data:s.days.map(d => d[chart.value])})))
 const onlyRisk = ref(false)
+const tab=ref('days'),selection=ref<{scenario:ScenarioName;day:number}>()
+const filter=ref<{document:string}>()
+function reviewOrder(document:string){
+  filter.value={document}
+  tab.value='review'
+}
+function inspect(day:number,index:number){
+  selection.value={scenario:index?'stress':'baseline',day}
+  tab.value='risks'
+}
 const days = computed(() => series.value[0].days.filter((day,i) =>
   !onlyRisk.value || series.value.some(s => s.days[i].negative || s.days[i].added > 0)))
 const variance = computed(() => props.review && cashDifference(props.review.cash, props.review.expected.cash))
-function fmt(n?:number|null) {
-  return n == null ? '未开账' : Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2})
+function fmt(n:number|null|undefined,key='cash') {
+  const digits=['delayed','shortage','added'].includes(key)?0:2
+  return n == null ? '未开账' : Number(n).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits})
 }
 function when(day?:number|null) {
   if (day === null) return '未开账'
@@ -44,8 +56,8 @@ function download() {
 <template>
   <section class="metrics">
     <div v-for="m in metrics" :key="m.key">
-      {{ m.name }}<strong>{{ fmt(base[m.key]) }}</strong>
-      <span v-if="stress" class="contrast">压力 {{ fmt(stress[m.key]) }}</span>
+      {{ m.name }}<strong>{{ fmt(base[m.key],m.key) }}</strong>
+      <span v-if="stress" class="contrast">压力 {{ fmt(stress[m.key],m.key) }}</span>
     </div>
   </section>
   <section class="outlook">
@@ -63,23 +75,23 @@ function download() {
     </div>
     <aside>
       <h3>风险日</h3>
-      <div v-for="s in series" :key="s.label" class="signals">
+      <div v-for="(s,index) in series" :key="s.label" class="signals">
         <b>{{ s.label }}</b>
         <span>现金首次为负 <strong :class="{warn:s.firstNegative!=null}">{{ when(s.firstNegative) }}</strong></span>
-        <span>首次缺料 <strong :class="{warn:s.firstShortage!=null}">{{ when(s.firstShortage) }}</strong></span>
+        <span>首次缺料 <el-button v-if="s.firstShortage" type="primary" link @click="inspect(s.firstShortage,index)">{{ when(s.firstShortage) }} · 明细</el-button><strong v-else>无</strong></span>
       </div>
       <p class="muted">最低现金含期初。按仓计算缺料，到期日记一次，后续到货不冲减。</p>
     </aside>
   </section>
   <section v-if="review" class="review">
-    <b>第 {{ review.day }} 天复盘{{ review.partial ? '（当日未结束）' : '' }}</b>
+    <b>第 {{ review.day }} 天复盘{{ review.partial ? '（当日未结束，进行中）' : '（周期已结束）' }}</b>
     <span>实际净发货额 {{ fmt(review.revenue) }}</span>
     <span>实际现金 {{ fmt(review.cash) }}</span>
     <span>同期基线 {{ fmt(review.expected.cash) }}</span>
     <span v-if="variance!=null" :class="{warn:variance<0}">现金偏差 {{ variance>0?'+':'' }}{{ fmt(variance) }} 元</span>
   </section>
-  <el-tabs>
-    <el-tab-pane label="逐日预测">
+  <el-tabs v-model="tab">
+    <el-tab-pane label="逐日预测" name="days">
       <div class="switch">
         <el-checkbox v-model="onlyRisk">仅看日末现金为负或新增缺料的日期</el-checkbox>
         <el-button @click="download">导出全部逐日明细</el-button>
@@ -89,13 +101,20 @@ function download() {
         <el-table-column label="天数" prop="day" width="68" fixed/>
         <el-table-column v-for="m in columns" :key="m.key" :label="m.name" min-width="128" align="right">
           <template #default="{row}">
-            {{ fmt(row[m.key]) }}
-            <span v-if="stress" class="contrast">{{ fmt(series[1].days[row.day-1][m.key]) }}</span>
+            <template v-for="(s,index) in series" :key="s.label">
+              <span :class="{contrast:index}">
+                <el-button v-if="m.key==='added'&&s.days[row.day-1].added" link type="primary" :aria-label="`${s.label}第${row.day}天缺料明细`" @click="inspect(row.day,index)">{{s.days[row.day-1].added}} · 查看</el-button>
+                <template v-else>{{fmt(s.days[row.day-1][m.key],m.key)}}</template>
+              </span>
+            </template>
           </template>
         </el-table-column>
       </el-table>
     </el-tab-pane>
-    <el-tab-pane label="缺料与延期"><RiskOrders :base="base" :stress="stress"/></el-tab-pane>
+    <el-tab-pane label="缺料与延期" name="risks"><RiskOrders :id="id" :base="base" :stress="stress" :selection="selection" @review="reviewOrder"/></el-tab-pane>
+    <el-tab-pane v-if="review&&id" label="履约复盘" name="review">
+      <ExecutionReview :id="id" :review="review" :filter="filter" :active="tab==='review'"/>
+    </el-tab-pane>
   </el-tabs>
   <p class="muted">金额单位为元。按到期日收付，未履约销售按可交付量预计；毛利按结存均价或商品采购价估算。未开账时只预测净收支。</p>
 </template>

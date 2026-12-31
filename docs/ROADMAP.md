@@ -1,5 +1,15 @@
 # Chronos 阶段交付与验收
 
+## P41–P50 · 物料、排程、对账与复盘
+
+[Chronos 4.2 连续长任务书](ROADMAP_P41_PLUS.md)中的 P41–P50 已在本地完成，未发布。从风险日能核对逐单分料、回当前计划确认补缺、按齐套和设备约束试排，再用实际放行、收发退货和已过账资金复盘。财务可按原单查库存与凭证来源。
+
+**2026-12-31 最终联合验收 `20261231-123454-c391d9`**：`node storytelling-ui/tests/decisions.mjs` 通过；`pwsh -NoProfile -File ./scripts/Run-All.ps1 -Offline` 通过 22/22 阶段、348 项检查，默认模块无遗漏。Maven 243 项中 242 通过、0 失败、0 错误，跳过既有的 1 项 DeepSeek 外部实调。前端类型检查与生产构建通过。`Browser`、`ErpBrowser` 各有 31、42 条浏览器记录和 104、96 张截图；两份报告均为 0 错误、0 告警。P47 业务恢复已执行；本轮未改库存消息追平与长账本回放，未选独立 `Recovery`、`Ledger`，`Experiments` 不在本轮范围。
+
+本机证据在 `.local/acceptance/runs/20261231-123454-c391d9/` 的 `reports/` 和 `screenshots/`。首轮自动通过后人工发现部分截图过早，手机核销金额、风险明细入口超出视口；`20261231-122824-35cf0c` 新断言复现，`20261231-123113-eaa75f` 修复后通过，最终全量已覆盖。复查 `alert-return-1366x768.png`、`account-return-390x844.png`、`business-risks-mobile-390x844.png`、`shortage-evidence-1440x900.png`、`joint-schedule-1440x900.png` 和 `execution-review-390x844.png` 可逐项核对。
+
+[岗位操作与工单测量](ERP_42.md) · [逐项检查](EXECUTION_PLAN.md) · [只读查询](API_CONTRACT.md)。本机阶段验证：`20261231-114319-de8bba` 覆盖分料、筛选返回、跨岗位收发、异常恢复和缺料转单；`20261231-115431-e0d427` 增加联合试排及不写入检查；`20261231-120533-194b5e` 验证真实过账、截止与月结。历史阶段编号仅对应当时版本。
+
 ## P37–P40 · 经营风险与生产试排
 
 [4.1 路线图、操作步骤与验收样例](ROADMAP_P37_PLUS.md)延续 P36 的经营快照和 P30 的生产计划。

@@ -38,6 +38,28 @@ pwsh -NoProfile -File ./scripts/Run-All.ps1
 
 [4.1 经营与产能](ROADMAP_P37_PLUS.md)：前端依赖就绪后，在根目录执行 `node storytelling-ui/tests/decisions.mjs` 核对计算样例。服务启动后用 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module ErpBrowser` 验证周期切换、快照重算、导出、手机查单和产能试排。除原有页面截图外，查看 `business-review`、`business-risks-mobile`、`capacity-load` 三张专项截图。测试结束清理本轮工单、工艺、商品和经营快照。
 
+[4.2 岗位链与计量](ERP_42.md)：仅使用 `storytelling-acceptance`。按顺序执行，已有服务时 `Test-All` 不重新构建 Java。改过后端请改用 `Run-All.ps1 -Offline -Module 'ERP,Warehouse,Operations,Accounting,ErpBrowser'`。最终验收用不带 `-Module` 的默认 `Run-All`。
+
+```powershell
+node storytelling-ui/tests/decisions.mjs
+npm.cmd --prefix ./storytelling-ui run typecheck
+pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Warehouse,Operations,Accounting,ErpBrowser'
+```
+
+- `Operations` 临时创建只带计划员角色的验收用户，串联确认需求、转采购、独立审核、收货、领料、派工、放行与销售；`Warehouse` 验证销售预留、重复发运、退货、退款和本人快照。`ERP` 验证财务可查、库管拒绝。测试按本轮标识清理样本。
+- `Accounting` 只从验收总入口选用，在临时库核对过账来源、负向差异、同步幂等和期末边界。`Browser` 覆盖真实多账号切换与库存、往来返回；`ErpBrowser` 在独立页面注入 503、业务拒绝、写入后响应丢失及会话过期。预期断连按路径断言，真实快照和采购需求各查库核数。资金录入失败只在浏览器隔离表单验证，实际过账看财务临时库。
+- 另看 `shortage-evidence`、`joint-schedule`、`execution-review` 三张截图。报告以本轮 `reports/results.json`、`summary.html`、`maven-tests.json`、`browser-results.json`、`erp-browser-results.json` 为准。
+- 性能测量需无其他读写，先 `pwsh -NoProfile -File ./scripts/acceptance/Measure-WorkOrders.ps1 -Mode Legacy`，再以 `-Mode Page` 重跑；脚本建立两批样本后清理，在 `.local/p41-50/` 保留计时、简化查询计划和分页一致性结果。
+
+**4.2 操作回归的判定方法**：
+
+|复测入口|原问题与通过条件|
+|---|---|
+|登录、经营推演、生产计划、资金收付|拦截器和页面曾同时显示失败。一次提交失败只出现一条主提示，字段缺失在原控件定位；登录失败后验证码刷新也失败时，两条独立原因各出现一次。并发会话失效只出现一个登录对话框。|
+|单据与消息、报表下载|搜索失败后原先没有就地重试入口。注入 503 后只显示中文重试提示，恢复后搜索词不丢。报表下载失败不再把响应原文或异常直接写到页面；保留业务单号，不显示 SQL、堆栈或追踪号。|
+|经营推演 → 保存快照并对比|放行一次真实写入再中断回执。连点只发一次，原内容重试沿用编号；服务端只存一份。收到成功回执后再让读取失败，提示「保存已成功，可重新加载」，刷新即可恢复。生产和资金表单还要验证编辑后换号。|
+|工作台、生产计划、往来对账|按 1440×900、1366×768、390×844 分别实点并键盘返回，核对筛选、页码、焦点与滚动。对照本机 `20261231-110536-b3ffa7` 和本轮 `screenshots/` 下的 `dashboard-1366x768.png`、`erp-mfg-plans-390x844.png`：检查末项是否完整、手机长单号能否看全并打开明细。|
+
 独立复测依次选 `-Module ERP`、`-Module Inventory`、`-Module Mall`；跨岗位交互选 `-Module Browser`。
 
 用两个独立浏览器会话体验[经营时间机](CHRONOS.md)：`keeper` 或 `admin` 选择演示商品推演并提审，`approver` 在「调拨审核」通过，原申请人确认执行。两位商城买家走[本地短信投递与 API](API_CONTRACT.md)，不从后台表单登录。会议的自动化测试使用浏览器虚拟采集设备，真人体验需授予浏览器麦克风与摄像头权限。

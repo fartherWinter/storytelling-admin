@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PendingSources from './PendingSources.vue'
 import {computed,reactive,ref,watch} from 'vue'
 import {ElMessageBox} from 'element-plus'
 import {amount,labels,permitted,read,useBooks,type Row} from '@/api/accounting'
@@ -78,6 +79,7 @@ async function sync(){if(await send('sync',value.value,'已同步库存和核销
         <div><small>待同步原单核销</small><strong>{{data.pendingCash||0}}</strong></div>
         <div><small>待计提工时 / 待结清工单</small><strong>{{data.pendingLabor||0}} / {{data.pendingJobs||0}}</strong></div>
         <el-button v-if="permitted('sync')" type="primary" :loading="saving" @click="sync">同步计价并制证</el-button>
+        <PendingSources/>
       </div>
       <p class="finance-hint">按库存流水顺序分仓移动加权。同步写入当前开放期间，原单收付默认计入银行存款。未关联采购的入库须确认成本；启用前的退货需补录原成本。</p>
       <el-table v-if="data.pending?.length" :data="data.pending" max-height="320">
@@ -89,9 +91,18 @@ async function sync(){if(await send('sync',value.value,'已同步库存和核销
         </template></el-table-column>
       </el-table>
       <h3>当前分仓结存</h3>
-      <el-table :data="data.stocks"><el-table-column prop="product" label="商品" min-width="180"/><el-table-column prop="warehouse" label="仓库"/><el-table-column prop="quantity" label="数量"/><el-table-column prop="average" label="单位成本" min-width="115"/><el-table-column prop="valuation" label="存货金额" min-width="115"/></el-table>
+      <el-table :data="data.stocks"><el-table-column prop="product" label="商品" min-width="180"/><el-table-column prop="warehouse" label="仓库"/><el-table-column prop="quantity" label="数量"/><el-table-column prop="average" label="单位成本" min-width="115"/><el-table-column label="存货金额" min-width="115"><template #default="{row}">{{amount(row.valuation)}}</template></el-table-column></el-table>
       <h3>期间成本明细（最近 500 行）</h3>
-      <el-table :data="data.costs"><el-table-column prop="business_no" label="库存业务单" min-width="160" show-overflow-tooltip/><el-table-column prop="product" label="商品" min-width="140"/><el-table-column prop="warehouse" label="仓库"/><el-table-column prop="quantity" label="变动"/><el-table-column prop="cost" label="成本"/><el-table-column prop="revenue" label="销售额"/><el-table-column prop="profit" label="毛利"/></el-table>
+      <el-table :data="data.costs">
+        <el-table-column label="库存业务单" min-width="210"><template #default="{row}">
+          <router-link v-if="row.orderId" :to="{path:'/trade/settlements',query:{orderId:row.orderId,from:'cost'}}">{{row.business_no}}</router-link>
+          <span v-else>{{row.business_no}}</span>
+        </template></el-table-column>
+        <el-table-column prop="product" label="商品" min-width="140"/><el-table-column prop="warehouse" label="仓库"/><el-table-column prop="quantity" label="变动"/>
+        <el-table-column v-for="(label,key) in {cost:'成本',revenue:'销售额',profit:'毛利'}" :key="key" :label="label" align="right" min-width="110">
+          <template #default="{row}">{{amount(row[key])}}</template>
+        </el-table-column>
+      </el-table>
     </template>
   </AccountingPage>
 </template>

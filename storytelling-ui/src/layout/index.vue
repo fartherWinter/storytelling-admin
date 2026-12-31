@@ -27,7 +27,7 @@
   </div>
 </template>
 <script setup>
-import {computed,ref,watch,onMounted} from 'vue'
+import {computed,ref,watch,onMounted,nextTick} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
 import {ElMessageBox} from 'element-plus'
 import {can,setPermissions} from '@/utils/permission'
@@ -74,7 +74,25 @@ async function logout(){
   if(!await ElMessageBox.confirm('确认退出当前账户？','退出登录',{confirmButtonText:'退出',cancelButtonText:'取消'}).catch(()=>false)) return
   try { await request.post('/sys/login/logout') } finally {setPermissions([]);removeToken();router.replace('/login')}
 }
-watch(()=>route.path,()=>{open.value=false;filter.value='';window.scrollTo(0,0)})
+const origins=[]
+watch(()=>route.fullPath,async (to,from)=>{
+  open.value=false;filter.value=''
+  const scope=String(route.meta.userId)+route.meta.grants
+  const last=origins.at(-1)
+  if(last?.scope!==scope||last.target!==from)origins.length=0
+  if(origins.at(-1)?.path!==to){
+    if(route.query.from)origins.push({path:from,target:to,scope,y:window.scrollY,focus:document.activeElement})
+    else origins.length=0
+    window.scrollTo(0,0)
+    return
+  }
+  const saved=origins.pop()
+  await nextTick()
+  requestAnimationFrame(()=>{
+    if(saved.focus?.isConnected)saved.focus.focus({preventScroll:true})
+    window.scrollTo(0,saved.y)
+  })
+})
 watch(()=>route.meta.grants,(next,prev)=>{if(prev && next!==prev)load()})
 onMounted(load)
 </script>

@@ -5,6 +5,9 @@ import { Search, Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { trade, tradeUrl, money, time, type Kind, type Detail, type Order, type OrderPage } from '@/api/trade'
 import { can } from '@/utils/permission'
+import {validPage} from '@/utils/paging'
+import {requestNumber,readError} from '@/utils/feedback'
+import SourceTrace from '../accounting/SourceTrace.vue'
 import './trade.css'
 
 const route=useRoute(), router=useRouter(), base=`${tradeUrl}/settlements`
@@ -12,8 +15,14 @@ const filters=[['','全部往来'],['RECEIVABLE','应收'],['PAYABLE','应付'],
 const rows=ref<Order[]>([]), total=ref(0), current=ref(1)
 const kind=ref<Kind>(), state=ref(''), keyword=ref(''), partner=ref<number>()
 const loading=ref(false), busy=ref(false), error=ref(''), detail=ref<Detail>()
-const amount=ref(0),note=ref(''),posting=ref(''),failure=ref('')
-function startPayment(){posting.value=crypto.randomUUID()}
+const amount=ref(0),note=ref(''),posting=ref('')
+const payment=requestNumber()
+function startPayment(){posting.value='open'}
+let original=''
+function visit(order:Order){
+  original=order.id
+  router.push({path:order.kind==='SALE'?'/trade/sales':'/trade/purchases',query:{orderId:order.id,from:'account'}})
+}
 const summary=ref<{receivable:number;payable:number;overdue:number}>()
 const abs=(o:Order)=>Math.abs(Math.round(o.posted*100)-Math.round(o.settled*100))/100
 const refund=(o:Order)=>o.posted<o.settled
@@ -29,24 +38,26 @@ async function load(){
   error.value=''
   try{
     const [page,totals]=await Promise.all([
-      trade.get<OrderPage>(base,{current:current.value,kind:kind.value||undefined,keyword:keyword.value,state:state.value,partnerId:partner.value}),
-      trade.get<{receivable:number;payable:number;overdue:number}>(`${tradeUrl}/summary`)
+      trade.get<OrderPage>(base,{current:current.value,kind:kind.value||undefined,keyword:keyword.value,state:state.value,partnerId:partner.value},true),
+      trade.get<{receivable:number;payable:number;overdue:number}>(`${tradeUrl}/summary`,undefined,true)
     ])
-    if(token===sequence){rows.value=page.records;total.value=page.total;summary.value=totals}
-  }catch{if(token===sequence)error.value='往来账加载失败，请刷新重试。'}finally{if(token===sequence)loading.value=false}
+    if(token!==sequence)return
+    const last=validPage(current.value,page.total,20)
+    if(last!==current.value){current.value=last;await load();return}
+    rows.value=page.records;total.value=page.total;summary.value=totals
+  }catch(e){if(token===sequence)error.value=readError(e)}finally{if(token===sequence)loading.value=false}
 }
 function search(key=state.value){state.value=key;current.value=1;load()}
 async function open(id:string){
   const token=++detailSeq
   try{
-    const value=await trade.get<Detail>(`${base}/${id}`)
+    const value=await trade.get<Detail>(`${base}/${id}`,undefined,true)
     if(token!==detailSeq)return
     detail.value=value
     amount.value=abs(value.order)
     posting.value=''
     note.value=''
-    failure.value=''
-  }catch{error.value='读取对账记录失败，请刷新重试。'}
+  }catch(e){error.value=readError(e)}
 }
 async function pay(){
   if(busy.value||!detail.value)return
@@ -54,14 +65,18 @@ async function pay(){
   if(!amount.value||amount.value>abs(order)||!note.value)return ElMessage.warning('请核对本次金额并填写收付款凭据')
   busy.value=true
   try{
-    await trade.post(`${base}/${order.id}`,{id:posting.value,amount:amount.value,refund:refund(order),note:note.value})
-    ElMessage.success('已登记核销')
+    const input={amount:amount.value,refund:refund(order),note:note.value}
+    await trade.post(`${base}/${order.id}`,{id:payment.for(order.id,input),...input})
+    payment.done()
     posting.value=''
     await Promise.all([open(order.id),load()])
-  }catch{failure.value='核销结果未确认，请使用原内容重试或重新核对账单。'}finally{busy.value=false}
+    if(error.value){detail.value=undefined;error.value='保存已成功，可重新加载'}
+    else ElMessage.success('已登记核销')
+  }catch{/* 拦截器提示错误，保留核销凭据。 */}finally{busy.value=false}
 }
 function activate(){
   if(!active||route.path!=='/trade/settlements')return
+  if(original){open(original);original='';load();return}
   partner.value=Number(route.query.partnerId)||undefined
   kind.value=route.query.kind==='SALE'||route.query.kind==='PURCHASE'?route.query.kind:undefined
   keyword.value=String(route.query.keyword||'')
@@ -96,6 +111,7 @@ watch(()=>route.fullPath,activate)
         <el-option label="采购" value="PURCHASE"/><el-option label="销售" value="SALE"/>
       </el-select>
       <el-button native-type="submit">查询</el-button>
+      <el-button @click="partner=undefined;kind=undefined;keyword='';search('')">清空筛选</el-button>
       <el-button v-if="partner" link type="primary" @click="partner=undefined;search()">清除单位筛选</el-button>
       <span class="muted">共 {{total}} 单</span>
     </form>
@@ -119,7 +135,8 @@ watch(()=>route.fullPath,activate)
     <el-drawer v-if="detail" :model-value="true" size="min(760px,100vw)" :title="`对账 · ${detail.order.partnerName}`"
                append-to-body class="trade-detail" @close="detail=undefined;detailSeq++">
       <div class="toolbar">
-        <el-button type="primary" link @click="router.push({path:detail.order.kind==='SALE'?'/trade/sales':'/trade/purchases',query:{orderId:detail.order.id}})">{{detail.order.orderNo}}</el-button>
+        <el-button v-if="can(detail.order.kind==='SALE'?'erp:sales:list':'erp:purchase:list')" type="primary" link @click="visit(detail.order)">{{detail.order.orderNo}}</el-button>
+        <span v-else>{{detail.order.orderNo}} · 无原单查看权限</span>
         <el-button type="primary" link @click="partnerFilter(detail.order)">查看该单位全部往来</el-button>
       </div>
       <div class="trade-facts">
@@ -128,8 +145,17 @@ watch(()=>route.fullPath,activate)
         <div><span class="muted">{{abs(detail.order)?`待${action}`:'已结清'}}</span><strong>{{money(abs(detail.order))}}</strong></div>
         <div><span class="muted">到期日</span><strong>{{detail.order.dueOn}}</strong></div>
       </div>
+      <SourceTrace v-if="['cost','voucher','cash'].every(k=>can('erp:accounting:'+k))" :key="detail.order.id" :id="detail.order.id" :posted="detail.order.posted" :settled="detail.order.settled"/>
       <h3>收发与核销流水</h3>
-      <el-table :data="detail.entries" empty-text="暂无收发与核销记录">
+      <div class="trade-mobile-lines">
+        <p v-if="!detail.entries?.length" class="muted">暂无收发与核销记录</p>
+        <article v-for="entry in detail.entries" :key="entry.id">
+          <div>{{labels[entry.eventType]}} <b>{{money(entry.amount)}}</b></div>
+          <small class="muted">{{time(entry.createdAt)}} · {{entry.actor}}</small>
+          <small v-if="entry.note" class="trade-sub">{{entry.note}}</small>
+        </article>
+      </div>
+      <el-table class="trade-desktop-lines" :data="detail.entries" empty-text="暂无收发与核销记录">
         <el-table-column label="时间" width="161"><template #default="{row}">{{time(row.createdAt)}}</template></el-table-column>
         <el-table-column label="业务" width="107"><template #default="{row}">{{labels[row.eventType]}}</template></el-table-column>
         <el-table-column label="金额" width="115" align="right"><template #default="{row}">{{money(row.amount)}}</template></el-table-column>
@@ -152,7 +178,6 @@ watch(()=>route.fullPath,activate)
         </el-form-item>
       </el-form>
       <p class="muted">仅登记已发生的收付款，不发起资金转账。</p>
-      <p v-if="failure" role="alert">{{failure}}</p>
       <template #footer>
         <el-button :disabled="busy" @click="posting=''">取消</el-button>
         <el-button type="primary" :loading="busy" @click="pay">确认核销</el-button>

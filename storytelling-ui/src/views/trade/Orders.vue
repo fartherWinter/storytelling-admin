@@ -3,6 +3,8 @@ import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { can } from '@/utils/permission'
+import {validPage} from '@/utils/paging'
+import {readError} from '@/utils/feedback'
 import { trade, tradeUrl, money, names, time, type Order, type Kind, type PurchaseRequest, type Detail, type History } from '@/api/trade'
 import PartnerHistory from './PartnerHistory.vue'
 import OrderForm from './OrderForm.vue'
@@ -32,16 +34,22 @@ async function load(){
   try{
     const [page,required,partnerInfo]=await Promise.all([
       state.value==='REQUEST'?Promise.resolve({records:[],total:0}):
-        trade.orders(props.kind,{state:state.value,keyword:keyword.value,current:current.value,partnerId:partnerId.value}),
-      purchase?trade.requests():Promise.resolve([]),
-      partnerId.value?trade.get<History>(`${tradeUrl}/${props.kind}/partners/${partnerId.value}`):undefined
+        trade.orders(props.kind,{state:state.value,keyword:keyword.value,current:current.value,partnerId:partnerId.value},true),
+      purchase?trade.requests(true):Promise.resolve([]),
+      partnerId.value?trade.get<History>(`${tradeUrl}/${props.kind}/partners/${partnerId.value}`,undefined,true):undefined
     ])
     if(version!==ticket)return
+    const last=validPage(current.value,page.total,20)
+    if(current.value!==last){current.value=last;await load();return}
     rows.value=page.records
     total.value=page.total
-    requests.value=required
+    requests.value=route.query.requestId&&state.value==='REQUEST'?required.filter(r=>r.id===route.query.requestId):required
     history.value=partnerInfo
-  }catch{if(version===ticket)error.value=`${title}数据加载失败，请刷新重试。`}
+    if(route.query.from==='risk'&&keyword.value===route.query.keyword){
+      const exact=rows.value.find(row=>row.orderNo===keyword.value)
+      if(exact)await open(exact.id)
+    }
+  }catch(e){if(version===ticket)error.value=readError(e)}
   finally{if(version===ticket)loading.value=false}
 }
 function filter(key:string){state.value=key;current.value=1;load()}
@@ -56,7 +64,7 @@ async function open(id:string){
   try{
     const loaded=await trade.details(props.kind,id)
     if(version===openTicket)detail.value=loaded
-  }catch{error.value='读取单据失败，请重新选择。'}
+  }catch(e){if(version===openTicket)error.value=readError(e)}
 }
 async function saved(id?:string){
   form.value=undefined
@@ -110,6 +118,7 @@ watch(()=>route.fullPath,activate)
         <el-option v-for="key in Object.keys(names).filter(k=>k!=='REQUEST')" :key="key" :label="names[key]" :value="key"/>
       </el-select>
       <el-button native-type="submit">查询</el-button>
+      <el-button @click="keyword='';partnerId?router.replace(pagePath):filter('')">清空筛选</el-button>
       <span class="muted">共 {{total}} 单</span>
     </form>
     <div v-if="error" role="alert">{{error}} <el-button link type="primary" @click="load">重试</el-button></div>

@@ -1,4 +1,6 @@
-# Storytelling 4.1 · Chronos 综合 ERP
+# Storytelling 4.2 · Chronos 综合 ERP
+
+[4.2 从缺料到履约（P41–P50）](docs/ERP_42.md)：经营推演按风险日查到具体单据、仓库和物料。计划员回当前计划确认补缺，库管分批收货，生产按齐套日、工序和设备联合试排。财务按业务号核对凭证，管理者回原快照比较实际净履约和过账现金。参见[接口](docs/API_CONTRACT.md)、[复验方法](docs/ACCEPTANCE.md)与[阶段记录](docs/ROADMAP.md)。
 
 [4.1 开发计划与操作说明（P37–P40）](docs/ROADMAP_P37_PLUS.md)：查经营风险日和关联单据、试排工作中心产能、复盘现金偏差并导出逐日明细。
 

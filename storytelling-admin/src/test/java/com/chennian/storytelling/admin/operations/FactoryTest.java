@@ -3,13 +3,38 @@ package com.chennian.storytelling.admin.operations;
 import com.chennian.storytelling.common.exception.ServiceException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import static com.chennian.storytelling.admin.operations.MaterialPlan.*;
+import static com.chennian.storytelling.admin.operations.MaterialAvailability.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FactoryTest {
+    @Test void supplyFollowsProductionPriorityAndNeverAssumesUnreleasedOutput(){
+        var today=LocalDate.of(2026,12,31);
+        var jobs=List.of(new Demand("B","1:A","原料",5,0,5,today,false),
+                new Demand("A","1:A","原料",5,0,5,today,false),
+                new Demand("C","1:B","原料",10,2,3,today,true));
+        var result=readiness(today,jobs,List.of(new Receipt("1:A",today.plusDays(1),2),
+                new Receipt("1:A",today.plusDays(2),3),new Receipt("1:B",today,4)));
+        assertEquals("2026-12-31",result.getFirst().ready_on());
+        assertEquals(0,result.getFirst().shortage());
+        assertEquals(5,result.get(1).shortage());
+        assertEquals("2027-01-02",result.get(1).ready_on());
+        assertNull(result.getLast().ready_on());
+        assertEquals(1,result.getLast().shortage());
+        assertTrue(result.getLast().reason().contains("放行"));
+        assertNull(readiness(today,jobs,List.of(new Receipt("1:A",today.minusDays(1),5))).get(1).ready_on());
+    }
+    @Test void netRequirementDeductsIssuedStockAndTimelyReceiptsAfterPriorDemand(){
+        assertEquals(1,MaterialAvailability.shortage(10,2,3,4,0));
+        assertEquals(5,MaterialAvailability.shortage(10,2,3,0,0));
+        assertEquals(5,MaterialAvailability.shortage(5,0,5,0,5));
+        assertEquals(0,MaterialAvailability.shortage(5,7,0,0,8));
+        assertEquals(new MaterialAvailability.Allocation(2,3,1),MaterialAvailability.allocate(6,3,2));
+    }
     private static Recipe recipe(Part... parts) { return new Recipe("revision-a",List.of(parts)); }
     @Test void virtualAssemblyConsumesLeavesButMakeGeneratesOneChildRequirement() {
         var s=recipe(new Part(1,2,"BUY"));

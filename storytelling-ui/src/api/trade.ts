@@ -34,8 +34,8 @@ export const time = (value?:string) => value?.replace('T',' ').slice(0,16) || 'â
 export const formatDate = (value:string) => value?.slice(0,10) || 'â€”'
 export const trade = {
   get, post,
-  details:(kind:Kind,id:string) => get<Detail>(`${orderUrl(kind)}/${id}`),
+  details:(kind:Kind,id:string) => get<Detail>(`${orderUrl(kind)}/${id}`,undefined,true),
   options:(kind:Kind,params:object) => get<Options>(`${tradeUrl}/${kind}/options`,params),
-  orders:(kind:Kind,params:object) => get<OrderPage>(orderUrl(kind),params),
-  requests:() => get<PurchaseRequest[]>(`${tradeUrl}/requests`)
+  orders:(kind:Kind,params:object,inline=false) => get<OrderPage>(orderUrl(kind),params,inline),
+  requests:(inline=false) => get<PurchaseRequest[]>(`${tradeUrl}/requests`,undefined,inline)
 }

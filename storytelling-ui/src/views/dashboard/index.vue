@@ -2,6 +2,7 @@
 import { computed, nextTick, onActivated, onDeactivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { can } from '@/utils/permission'
+import {validPage} from '@/utils/paging'
 import { get, type Warehouse } from '@/api/chronos'
 import { money } from '@/api/trade'
 import { queues, type Queue, type Task } from './workbench/queues'
@@ -57,7 +58,7 @@ async function load(current=1){
   try{
     const result=await q.load({current,size:q.size,keyword:keyword.value.trim(),targetId:alerts.value?warehouse.value:undefined})
     if(seq!==request)return
-    if(!result.records.length&&current>1)return load(1)
+    if(!result.records.length&&current>1)return load(validPage(current-1,result.total,q.size))
     rows.value=result.records
     page.value=current
     total.value=result.total

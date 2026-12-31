@@ -38,8 +38,9 @@ export const planningUrl = '/erp/planning'
 export const labels:Record<string,string> = { DRAFT:'草稿', SUBMITTED:'待同步', PENDING:'待审批', REJECTED:'已驳回', APPROVED:'待执行', EXECUTED:'已执行', STALE:'已失效' }
 export const reviewUrl = '/workflow/transfer-approvals'
 export const planUrl = '/erp/transfer-plans'
-export async function get<T>(url:string, params?:object):Promise<T> {
-  return (await request.get(url, { params })).data
+export async function get<T>(url:string, params?:object, inlineError=false):Promise<T> {
+  const options={params,inlineError}
+  return (await request.get(url, options)).data
 }
 export async function post<T>(url:string, data:object = {}):Promise<T> {
   return (await request.post(url, data)).data

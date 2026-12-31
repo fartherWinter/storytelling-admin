@@ -17,6 +17,7 @@ import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,7 +57,12 @@ public class AccountingScenario {
             for(int i=2;i<args.length;i++)
                 ScriptUtils.executeSqlScript(connection,new EncodedResource(new FileSystemResource(args[i]),StandardCharsets.UTF_8));
         }
-        new TransactionTemplate(new DataSourceTransactionManager(ds)).executeWithoutResult(tx->{
+        var transactions=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        transactions.executeWithoutResult(tx->{
+            new AccountingScenario(db).reconciliation(tx);
+            tx.setRollbackOnly();
+        });
+        transactions.executeWithoutResult(tx->{
             new AccountingScenario(db).run();
             tx.setRollbackOnly();
         });
@@ -98,6 +104,104 @@ public class AccountingScenario {
                 """,product,delta>0?1:2,before,before+delta,delta,number);
         db.update("INSERT INTO erp_ops_stock(business_no,job_id,action,product_id,qty,amount,lot) VALUES(?,'JOB',?,?,?,999,'LOT')",
                 number,type,product,Math.abs(delta));
+    }
+    private void receipt(String order,String doc,int before,int change,String original) {
+        db.update("INSERT INTO erp_inventory_operation(business_no,request_body,operator_id) VALUES(?,'{}',1)",doc);
+        db.update("""
+            INSERT INTO erp_inventory_log(product_id,product_name,product_code,warehouse_id,warehouse_name,operation_type,
+            before_quantity,after_quantity,change_quantity,document_number,operator_id,operator_name)
+            VALUES(1,'Product','SKU',1,'A',?,?,?,?,?,1,'test')
+            """,change>0?1:2,before,before+change,change,doc);
+        db.update("""
+            INSERT INTO erp_trade_entry(id,order_id,event_type,amount,actor_id,actor_name,note,payload)
+            SELECT ?,order_id,?,price*?,1,'test','scenario','{}' FROM erp_trade_line WHERE order_id=?
+            """,doc,original==null?"FULFILL":"RETURN",Math.abs(change),order);
+        db.update("""
+            INSERT INTO erp_trade_movement(business_no,entry_id,line_id,quantity,original_no)
+            SELECT ?,?,id,?,? FROM erp_trade_line WHERE order_id=?
+            """,doc,doc,Math.abs(change),original,order);
+        db.update("UPDATE erp_trade_order SET posted=posted+(SELECT amount FROM erp_trade_entry WHERE id=?)*? WHERE id=?",doc,original==null?1:-1,order);
+    }
+    private void reconciliation(org.springframework.transaction.TransactionStatus tx) {
+        db.update("INSERT INTO erp_product(product_id,product_code,product_name) VALUES(1,'SKU','Product')");
+        order("BUY","PURCHASE",41);
+        order("SELL","SALE",30);
+        db.update("UPDATE erp_trade_order SET posted=0 WHERE id IN ('BUY','SELL')");
+        db.update("""
+            INSERT INTO erp_trade_line(order_id,revision,product_id,warehouse_id,product_code,product_name,warehouse_name,price,quantity,fulfilled,returned)
+            VALUES('BUY',1,1,1,'SKU','Product','A',10.25,4,4,2),('SELL',1,1,1,'SKU','Product','A',15,2,2,1)
+            """);
+        var query=new Reconciliation(db);
+        assertEquals("未开账",query.trace("BUY").state());
+        assertNull(query.cashBalance());
+        String p="2026-01";
+        var opening=new BigDecimal("120.50");
+        book.open(new Opening("Test",p,ZERO,opening,opening,List.of(),List.of()),1);
+        assertEquals(opening,query.cashBalance());
+        receipt("BUY","IN",0,4,null);
+        trade.pay("BUY",new TradeLedger.Payment(UUID.randomUUID(),n(25),false,"pay"),2,"finance");
+        receipt("BUY","OUT",4,-2,"IN");
+        assertEquals(new BigDecimal("-4.50"),query.trace("BUY").balance());
+        trade.pay("BUY",new TradeLedger.Payment(UUID.randomUUID(),new BigDecimal("4.50"),true,"refund"),2,"finance");
+        assertEquals("待同步",query.trace("BUY").state());
+        assertNull(query.trace("BUY").difference());
+        assertEquals(4,query.pending().size());
+        assertThrows(ServiceException.class,()->statements.close(p,3));
+        var savepoint=tx.createSavepoint();
+        db.update("UPDATE erp_inventory_log SET before_quantity=5,after_quantity=3 WHERE document_number='OUT'");
+        assertThrows(ServiceException.class,()->posting.sync(Map.of(),2));
+        tx.rollbackToSavepoint(savepoint);
+        assertEquals(0,count("SELECT COUNT(*) FROM erp_fin_cost"));
+        posting.sync(Map.of(),2);
+        equal(2,db.queryForObject("SELECT quantity FROM erp_fin_stock WHERE product_id=1",Integer.class));
+        assertEquals(new BigDecimal("20.50"),query.trace("BUY").fulfilled());
+        assertEquals(new BigDecimal("20.50"),query.trace("BUY").settled());
+        db.update("UPDATE erp_trade_order SET posted=20.51 WHERE id='BUY'");
+        var offByCent=query.trace("BUY");
+        assertEquals("确有差异",offByCent.state());
+        assertEquals(new BigDecimal("0.01"),offByCent.fulfillmentDifference());
+        equal(0,offByCent.settlementDifference());
+        equal(0,offByCent.difference());
+        db.update("UPDATE erp_trade_order SET posted=20.50 WHERE id='BUY'");
+        var costs=(List<?>)posting.overview(p,true).get("costs");
+        assertEquals(2,costs.size());
+        assertTrue(costs.stream().allMatch(row->"BUY".equals(((Map<?,?>)row).get("orderId"))));
+        var limited=(List<?>)posting.overview(p,false).get("costs");
+        assertTrue(limited.stream().allMatch(row->((Map<?,?>)row).get("orderId")==null));
+        var start=LocalDateTime.of(2026,1,15,23,59);
+        var end=start.plusDays(1);
+        db.update("UPDATE erp_fin_voucher SET posted_at=? WHERE source LIKE 'T:%'",start);
+        var cashReview=query.cashReview(opening,new BigDecimal("120.10"),start,end);
+        assertEquals(new BigDecimal("100.00"),cashReview.actual());
+        assertEquals(new BigDecimal("-20.10"),cashReview.difference());
+        receipt("SELL","S1",2,-1,null);
+        receipt("SELL","S2",1,-1,null);
+        trade.pay("SELL",new TradeLedger.Payment(UUID.randomUUID(),n(30),false,"sale"),2,"finance");
+        receipt("SELL","R",0,1,"S1");
+        trade.pay("SELL",new TradeLedger.Payment(UUID.randomUUID(),n(15),true,"refund"),2,"finance");
+        posting.sync(Map.of(),2);
+        db.update("UPDATE erp_fin_voucher SET posted_at=? WHERE source LIKE 'T:%' AND posted_at<>?",end,start);
+        assertEquals(cashReview,query.cashReview(opening,new BigDecimal("120.10"),start,end));
+        equal(115,query.cashReview(opening,ZERO,start,end.plusSeconds(1)).actual());
+        System.out.println("PASS P50: posted cash 100.00 minus 120.10, exclusive end and replay");
+        var vouchers=statements.vouchers(p);
+        posting.sync(Map.of(),2);
+        assertEquals(vouchers,statements.vouchers(p));
+        assertTrue(query.pending().isEmpty());
+        for(String key:List.of("BUY","SELL")){
+            var result=query.trace(key);
+            assertEquals("已入账",result.state());
+            equal(0,result.difference());equal(0,result.balance());
+            assertTrue(result.rows().stream().allMatch(row->row.voucher()!=null&&row.debit().compareTo(row.credit())==0));
+        }
+        assertEquals(new BigDecimal("10.25"),db.queryForObject("SELECT SUM(cost) FROM erp_fin_cost WHERE revenue IS NOT NULL",BigDecimal.class));
+        equal(1,db.queryForObject("SELECT quantity FROM erp_fin_stock WHERE product_id=1",Integer.class));
+        equal(15,query.trace("SELL").fulfilled());
+        db.update("UPDATE erp_fin_line SET debit=14 WHERE account='1122' AND debit=15");
+        assertEquals("确有差异",query.trace("SELL").state());
+        db.update("UPDATE erp_fin_line SET debit=15 WHERE account='1122' AND debit=14");
+        statements.close(p,3);
+        System.out.println("PASS P44: purchase 20.50, split sale 15, refunds, rollback, journal variance and close");
     }
     private void production() {
         db.update("INSERT INTO erp_product(product_id,product_code,product_name) VALUES(2,'FINISHED','Finished Product')");
@@ -151,7 +255,7 @@ public class AccountingScenario {
         equal(30,totals.get("profit"));equal(10,totals.get("cashChange"));
         assertFalse(statements.lines(p,null,"1405").isEmpty());
         assertEquals(5,statements.vouchers(p).size());
-        assertFalse(posting.overview(p).isEmpty());
+        assertFalse(posting.overview(p,false).isEmpty());
         System.out.println("PASS: roles, opening, quantity-neutral reservations, costing, duplicate sync, 1070 = 40 + 1030, profit 30, cash +10");
         long lineId=db.queryForObject("SELECT id FROM erp_fin_line WHERE account='1002' AND debit=70",Long.class);
         cash.importBank(List.of(new CashService.BankRow("R1","1002",LocalDate.of(2025,1,15),n(70),"test")));
@@ -165,7 +269,14 @@ public class AccountingScenario {
         order("B","SALE",400);
         var payment=new CashService.Payment("SALE","1002",null,1,n(1200),"received",
                 List.of(new CashService.Split("A",n(600)),new CashService.Split("B",n(400))));
-        cash.pay(UUID.randomUUID(),payment,2,"cashier");
+        var cashId=UUID.randomUUID();
+        db.update("INSERT INTO erp_fin_request(id,actor,operation,payload) VALUES(?,2,'payment','{}')",cashId.toString());
+        cash.pay(cashId,payment,2,"cashier");
+        var split=new Reconciliation(db).trace("A").rows().getFirst();
+        assertNotNull(split.cashVoucher());
+        assertNotNull(split.voucher());
+        assertEquals("已入账",split.state());
+        equal(0,split.difference());
         equal(200,db.queryForObject("SELECT unapplied FROM erp_fin_cash",BigDecimal.class));
         assertEquals(2,count("SELECT COUNT(*) FROM erp_fin_allocation"));
         cash.bill(new CashService.Bill("INV-A","A",null,n(113),n(13)),2);

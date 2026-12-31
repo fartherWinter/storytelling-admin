@@ -10,10 +10,10 @@
 .desk-head .el-select__placeholder {color:var(--ink);font-weight:550}
 .desk-head .el-button { padding-inline:19px }
 .desk button:not(.el-button,.btn-prev,.btn-next) { background:none;border:none;font:inherit;cursor:pointer;text-align:left;padding:0 }
-.desk .desk-tabs { border-bottom:1px solid var(--line);gap:clamp(28px,5.5vw,110px);overflow:auto }
-.desk-tabs button[aria-pressed] { position:relative;min-width:86px;color:var(--slate);padding:25px 2px 18px;white-space:nowrap;font-size:14px }
-.desk-tabs strong { display:block;color:var(--ink);font-size:30px;line-height:38px;margin-top:9px }
-.desk-tabs strong.amount { font-size:23px }
+.desk .desk-tabs { display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));border-bottom:1px solid var(--line);gap:0 14px;align-items:stretch }
+.desk-tabs button[aria-pressed] { position:relative;min-width:0;color:var(--slate);padding:14px 2px 12px;font-size:14px }
+.desk-tabs strong { display:block;color:var(--ink);font-size:24px;line-height:30px;margin-top:4px;overflow-wrap:anywhere }
+.desk-tabs strong.amount { font-size:19px }
 .desk-tabs button[aria-pressed=true],.desk-tabs button[aria-pressed=true] strong,.desk-tabs button:hover { color:var(--brand) }
 .desk-tabs button[aria-pressed=true]:after { content:"";height:2px;position:absolute;bottom:0;left:1px;right:1px;background:var(--brand) }
 .desk-body { display:grid;grid-template-columns:minmax(0,1.72fr) minmax(318px,1fr) }

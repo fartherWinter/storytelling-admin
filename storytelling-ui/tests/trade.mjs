@@ -99,6 +99,39 @@ export async function run(_admin, runId, login, capture) {
   await capture(finance,'trade-reconciliation')
   await finance.reload()
   await finance.getByText('应付 ¥10.75',{exact:true}).first().waitFor()
+  for (const size of [{width:1440,height:900},{width:1366,height:768},{width:390,height:844}]){
+    await finance.setViewportSize(size)
+    const filter=finance.getByPlaceholder('单号、往来单位或商品')
+    await filter.fill(code)
+    await filter.press('Enter')
+    await button(finance,code).first().click()
+    await button(drawer(finance),number).click()
+    await drawer(finance).locator('.el-drawer__header').filter({hasText:number}).waitFor()
+    const back=button(drawer(finance),'返回往来对账')
+    await back.focus()
+    await finance.keyboard.press('Enter')
+    await button(drawer(finance),number).waitFor()
+    const trace=drawer(finance).locator('.trace')
+    await trace.getByText(/流水净履约 30\.75 .*净核销 20\.00/).waitFor()
+    await trace.locator('.el-loading-mask').waitFor({state:'detached'})
+    const receipt=trace.locator('summary').filter({hasText:/履约 · 30\.75/})
+    await receipt.click()
+    await trace.getByText(/库存 3 件/).waitFor()
+    await trace.getByText(/来源 I:\d+/).waitFor()
+    if(size.width===390){
+      await receipt.click()
+      const payment=drawer(finance).locator('tr:visible,article:visible').filter({hasText:'支付货款'})
+      const amount=payment.getByText('¥20.00',{exact:true})
+      assert.ok(await amount.evaluate(el=>el.getBoundingClientRect().right<=innerWidth),'Mobile payment amount is clipped')
+      await payment.scrollIntoViewIfNeeded()
+    }
+    await capture(finance,'account-return')
+    await finance.keyboard.press('Escape')
+    await drawer(finance).waitFor({state:'hidden'})
+    assert.equal(await filter.inputValue(),code)
+    assert.equal(await button(finance,'应付').getAttribute('aria-pressed'),'true')
+  }
+  await finance.setViewportSize({width:1440,height:900})
 }
 
 export { run as checkTrade }

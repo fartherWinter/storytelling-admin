@@ -251,6 +251,10 @@ INSERT INTO erp_product(product_code,product_name,unit,purchase_price,sale_price
         $refunded=Trade-Call finance $money @{id=New-TradeId;amount=4.50;refund=$true;note='已收退款'}
         $closed=Trade-Call operator "$po/close" @{revision=2;note='取消余量'}
         Assert-Check ($credit.posted -eq 20.50 -and $refunded.settled -eq 20.50 -and $closed.state -eq 'CLOSED') 'Trade returns consume unpaid amounts first, then refund and close remainder'
+        $source="/erp/accounting/sources/$($draft.id)"
+        $trace=(Invoke-Api $source GET $tokens.finance).data
+        $denied=Invoke-Api $source GET $tokens.keeper
+        Assert-Check ($trace.number -eq $draft.orderNo -and $trace.fulfilled -eq 20.50 -and $trace.settled -eq 20.50 -and $trace.balance -eq 0 -and $trace.rows.Count -eq 4 -and $denied.HttpStatus -eq 403) 'P44/P47: finance traces original purchase, stock, return and refund; keeper denied'
 
         $sale=@{id=New-TradeId;revision=0;partnerId=$customer;deliveryOn=$today;dueOn=$today;reason=$code;lines=@(
             @{productId=$p;warehouseId=$warehouse;quantity=3;price=15.75},@{productId=$b;warehouseId=$warehouse;quantity=1;price=20}

@@ -166,7 +166,7 @@ async function perform(operation) {
   try {
     await operation()
   } catch (e) {
-    error.value = e.response?.data?.msg || e.message || '报表操作失败，请重试'
+    if (!['RequestError', 'SessionExpired'].includes(e.name)) error.value = '报表操作失败，请刷新记录后重试'
   } finally {
     busy.value = false
   }

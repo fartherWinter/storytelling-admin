@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter,useRoute } from 'vue-router'
+import {requestNumber} from '@/utils/feedback'
 import { ElMessage } from 'element-plus'
 import { can } from '@/utils/permission'
 import { trade, orderUrl, time, names, money, type Detail, type Movement, type Order, type TradeLine } from '@/api/trade'
@@ -9,6 +10,7 @@ import PartnerHistory from './PartnerHistory.vue'
 const props=defineProps<{detail:Detail}>()
 const emit=defineEmits<{close:[];edit:[];change:[id:string];open:[id:string]}>()
 const router=useRouter()
+const route=useRoute(),request=requestNumber()
 const order=computed(()=>props.detail.order)
 const purchase=order.value.kind==='PURCHASE'
 const title=purchase?'采购':'销售'
@@ -16,7 +18,7 @@ const fulfillment=purchase?'收货入库':'发货出库'
 const mine=computed(()=>props.detail.mine&&can('erp:trade:edit'))
 const url=computed(()=>`${orderUrl(order.value.kind)}/${order.value.id}`)
 const options:Record<string,string>={approve:'审核通过',reject:'驳回单据',fulfill:fulfillment,return:`${title}退货`,close:'关闭剩余订单'}
-const tab=ref('lines'), mode=ref(''), note=ref(''), busy=ref(false), error=ref(''), batch=ref('')
+const tab=ref('lines'), mode=ref(''), note=ref(''), busy=ref(false), error=ref('')
 const selected=ref<Movement>(), quantities=ref<Record<number,number>>({})
 const preview=computed(()=>props.detail.lines.reduce((s,l)=>s+Math.round(l.price*100)*(quantities.value[l.id]||0),0)/100)
 const available=computed(()=>props.detail.lines.filter(l=>mode.value==='return'?selected.value?.lineId===l.id:l.fulfilled<l.quantity))
@@ -28,7 +30,6 @@ function prepare(action:string,row?:Movement){
   quantities.value=Object.fromEntries(available.value.map(l=>[l.id,maximum(l)]))
   note.value=''
   error.value=''
-  batch.value=crypto.randomUUID()
 }
 async function run(action:string){
   if(busy.value)return
@@ -40,16 +41,18 @@ async function run(action:string){
   if(action==='fulfill'||action==='return'){
     const lines=available.value.filter(l=>quantities.value[l.id]>0).map(l=>({lineId:l.id,quantity:quantities.value[l.id],originalNo:selected.value?.businessNo}))
     if(!lines.length)return ElMessage.warning('至少选择一行并填写数量')
-    path=action;data={id:batch.value,revision,lines,note:note.value}
+    const input={revision,lines,note:note.value}
+    path=action;data={id:request.for(url.value+'/'+path,input),...input}
   }
   busy.value=true
   error.value=''
   try{
     const result=await trade.post<Order>(`${url.value}/${path}`,data)
+    request.done()
     mode.value=''
     ElMessage.success(`${result.orderNo} · ${names[result.state]}`)
     emit('change',result.id)
-  }catch{error.value='操作未确认，可使用原内容重试或刷新单据查看进度。'}
+  }catch{/* 原样保留本次输入供重试。 */}
   finally{busy.value=false}
 }
 </script>
@@ -57,6 +60,7 @@ async function run(action:string){
   <el-drawer :model-value="true" append-to-body class="trade-detail" :title="`${title}单 ${order.orderNo}`" size="min(850px,100vw)"
              :close-on-click-modal="!busy" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
     <div class="toolbar">
+      <el-button v-if="route.query.from==='account'||route.query.from==='risk'" link type="primary" @click="router.back()">返回{{route.query.from==='account'?'往来对账':'经营推演'}}</el-button>
       <span class="status-chip" :data-state="order.state">{{names[order.state]}}</span>
       <span class="muted">第 {{order.revision}} 版 · {{time(order.createdAt)}}</span>
       <el-button link type="primary" @click="emit('change',order.id)">刷新单据</el-button>

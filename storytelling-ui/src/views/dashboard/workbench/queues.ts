@@ -153,7 +153,7 @@ const desk:Queue = {
     const data=await get<Record<string,number>>('/erp/workbench/queues')
     const labels:Record<string,[string,string,string]>={
       unread:['未读消息','单据与消息','/desk/inbox?tab=alerts'],picking:['待发运预留','预留与拣货','/wms/picking'],
-      quality:['待检验','检验与追溯','/qms/inspections'],jobs:['未完工计划','车间工单','/mfg/jobs'],
+      quality:['待检验','检验与追溯','/qms/inspections'],jobs:can('erp:mfg:plan')?['未完工计划','生产计划','/mfg/plans']:['未完工计划','车间工单','/mfg/jobs'],
       repairs:['维修中','设备与维保','/maintenance/devices'],expenses:['待审核工时与费用','工时与费用','/projects/charges']
     }
     const records=Object.keys(data).filter(k=>labels[k]).map(id=>{

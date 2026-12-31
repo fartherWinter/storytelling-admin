@@ -15,7 +15,7 @@ async function load(){
   positions.value=[]
   error.value=false
   try{
-    const list=await get<typeof positions.value>('/erp/workbench/positions',{productId:props.item.productId})
+    const list=await get<typeof positions.value>('/erp/workbench/positions',{productId:props.item.productId},true)
     if(v===version)positions.value=list
   }catch{if(v===version)error.value=true}
 }
@@ -45,7 +45,7 @@ watch(()=>props.item,load,{immediate:true})
     </div>
   </section>
   <div class="actions">
-    <el-button type="primary" @click="$router.push({path:'/erp/planning',query:{product:item.productId,[item.level==='HIGH'?'source':'target']:item.warehouseId}})">
+    <el-button type="primary" @click="$router.push({path:'/erp/planning',query:{from:'stock',product:item.productId,[item.level==='HIGH'?'source':'target']:item.warehouseId}})">
       {{can('erp:planning:run')?(item.level==='HIGH'?'推演调出方案':'推演补货方案'):'查看补货计划'}}
     </el-button>
     <el-button v-if="can('erp:purchase:request') && item.level==='LOW'" @click="$router.push({
