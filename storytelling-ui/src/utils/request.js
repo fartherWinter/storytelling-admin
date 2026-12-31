@@ -8,9 +8,8 @@ const service = axios.create({
   timeout: 10000, // 请求超时时间
 })
 
-function failureMessage(response, message) {
-  const id = response.headers['x-request-id']
-  return id ? `${message}（请求编号 ${id}）` : message
+function showRequestError(message) {
+  ElMessage({ message, type: 'error', duration: 5000 })
 }
 
 // 请求拦截器
@@ -45,11 +44,8 @@ service.interceptors.response.use(
     
     // 如果返回的状态码不是200，说明接口有问题，需要提示
     if (String(res.code) !== '200') {
-      ElMessage({
-        message: failureMessage(response, res.msg || res.message || '系统错误'),
-        type: 'error',
-        duration: 5 * 1000
-      })
+      const message = res.msg || res.message || '系统错误'
+      showRequestError(message)
       
       // sa-token特定状态码处理
       // 401: 未登录; 402: token无效; 403: 没有权限
@@ -68,7 +64,7 @@ service.interceptors.response.use(
           location.hash = '#/login'
         }).catch(() => {})
       }
-      return Promise.reject(new Error(res.msg || res.message || '系统错误'))
+      return Promise.reject(new Error(message))
     } else {
       return res
     }
@@ -90,18 +86,11 @@ service.interceptors.response.use(
           location.hash = '#/login'
         }).catch(() => {})
       } else {
-        ElMessage({
-          message: failureMessage(error.response, error.response.data?.message || error.response.data?.msg || error.message || '请求失败'),
-          type: 'error',
-          duration: 5 * 1000
-        })
+        const data = error.response.data
+        showRequestError(data?.message || data?.msg || error.message || '请求失败')
       }
     } else {
-      ElMessage({
-        message: error.message || '请求失败',
-        type: 'error',
-        duration: 5 * 1000
-      })
+      showRequestError(error.message || '请求失败')
     }
     return Promise.reject(error)
   }

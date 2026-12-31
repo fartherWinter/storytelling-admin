@@ -4,7 +4,7 @@
 
 | 现象 | 处理 |
 |---|---|
-| 管理端请求失败 | 用提示中的请求编号（`X-Request-Id`）查 `.local/acceptance/logs/gateway.log`，确认路由、状态和耗时。 |
+| 管理端请求失败 | 在浏览器开发者工具的「网络」面板选中对应请求，从响应头复制 `X-Request-Id`，用它查 `.local/acceptance/logs/gateway.log`，确认路由、状态和耗时。页面提示只显示错误原因。 |
 | 申请显示「待同步」 | 确认 Workflow 就绪，在申请列表重试同一笔。若已显示「已失效」，说明原库存版本已经改变，需要重新推演。 |
 | 账本已变但仓库动向未更新 | 点「更新动向」，查看待同步数量。主库 `domain_event_outbox.published_at` 为空时查 Admin 与 RabbitMQ，已发送则查 Report 消费日志和[投影核对查询](DATABASE.md)。 |
 | `Preflight` 找不到工具，或 Docker 非 Linux | 从 PowerShell 7.4+ 启动；检查 `javac -version`、`mvn -version`、`node --version`、`docker compose version`。使用 JDK 21+、Node 20+ 和 Docker Desktop Linux 容器。 |

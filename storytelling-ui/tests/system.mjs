@@ -1,6 +1,32 @@
+import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
+export async function checkRequestErrors(browser, baseURL) {
+  const page = await browser.newPage({ baseURL })
+  try {
+    await page.goto('/#/login')
+    await page.locator('.captcha-image').waitFor()
+    // 登录失败会自动刷新验证码，分别覆盖业务错误和 HTTP 错误。
+    await page.route('**/sys/login/login', route => route.fulfill({
+      headers: { 'X-Request-Id': randomUUID() }, json: { code: 500, msg: '密码错误' }
+    }))
+    await page.route('**/sys/login/captchaImage', route => route.fulfill({
+      status: 503, headers: { 'X-Request-Id': randomUUID() }, json: { message: '验证码服务暂不可用' }
+    }))
+    await page.getByPlaceholder('请输入用户名').fill('test')
+    await page.getByPlaceholder('请输入密码').fill(randomUUID())
+    await page.getByPlaceholder('请输入验证码').fill('1')
+    await page.getByRole('button', { name: '登录', exact: true }).click()
+    const errors = page.locator('.el-message--error .el-message__content')
+    await errors.nth(1).waitFor()
+    assert.deepEqual(await errors.allInnerTexts(), ['密码错误', '验证码服务暂不可用'])
+  } finally {
+    await page.close()
+  }
+}
+
 export async function checkSystem(page, runId) {
+  await checkRequestErrors(page.context().browser(), new URL(page.url()).origin)
   const suffix = String(runId).replace(/[^a-zA-Z0-9]/g, '').slice(-12)
   const role = `验收角色${suffix}`, account = `ui${suffix}`
   const dialog = page.getByRole('dialog')
