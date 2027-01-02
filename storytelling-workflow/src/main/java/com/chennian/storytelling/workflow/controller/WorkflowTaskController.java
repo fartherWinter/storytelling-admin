@@ -10,6 +10,7 @@ import io.swagger.annotations.ApiParam;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.format.annotation.DateTimeFormat;
 
 import java.util.Date;
 import java.util.List;
@@ -261,7 +262,7 @@ public class WorkflowTaskController {
     @ApiOperation("设置任务提醒")
     public WorkflowResponseDTO setTaskReminder(
             @ApiParam("任务ID") @PathVariable String taskId,
-            @ApiParam("提醒时间") @RequestParam Date reminderTime,
+            @ApiParam("提醒时间") @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Date reminderTime,
             @ApiParam("提醒方式") @RequestParam String reminderType,
             @ApiParam("用户ID") @RequestParam String userId) {
         workflowTaskService.setTaskReminder(taskId, reminderTime, reminderType);

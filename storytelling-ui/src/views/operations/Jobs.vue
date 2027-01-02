@@ -1,11 +1,21 @@
 <script setup lang="ts">
 import {can} from '@/utils/permission'
+import {ref} from 'vue'
+import {get} from '@/api/chronos'
+import {readError} from '@/utils/feedback'
 import {useOperations,field,pick,cash,short,type Row} from '@/api/operations'
 import Desk from './Desk.vue'
 import Grid from './Grid.vue'
 import OrderHistory from './OrderHistory.vue'
 const desk=useOperations('mfg/work-orders','shop'),{rows,items,open}=desk
 const issue=can('erp:mfg:issue'),work=can('erp:mfg:work')
+const trace=ref<any>(),traceError=ref(''),traceLoading=ref(false)
+async function showTrace(job:Row){
+  traceLoading.value=true;traceError.value='';trace.value=undefined
+  try{trace.value=await get<any>('/erp/mfg/trace/'+encodeURIComponent(job.id),undefined,true)}
+  catch(e){traceError.value=readError(e)}
+  finally{traceLoading.value=false}
+}
 async function material(n:Row,action:string,moves:Row[]){
   if(action!=='return'&&!await desk.options('issue'))return
   const job=items('rows').find(r=>r.id===n.job_id)
@@ -49,7 +59,22 @@ function report(j:Row){
         <h3>收发记录</h3><Grid compact :rows="moves" :cols="{created_at:'发生时间',action:'业务',product_name:'物料',lot:'批号',qty:'数量',amount:'金额',business_no:'库存单号'}"/>
         </OrderHistory>
       </template>
-      <template v-if="work" #actions="{row}"><el-button link type="primary" v-if="row.state==='READY'" @click="dispatch(row)">派工</el-button><el-button link type="primary" v-if="row.state==='RUNNING'" @click="report(row)">报工</el-button></template>
+      <template #actions="{row}"><el-button link type="primary" @click="showTrace(row)">全链路</el-button><el-button link type="primary" v-if="work&&row.state==='READY'" @click="dispatch(row)">派工</el-button><el-button link type="primary" v-if="work&&row.state==='RUNNING'" @click="report(row)">报工</el-button></template>
     </Grid>
+    <el-dialog :model-value="!!trace" title="工单全链路" width="min(1000px,94vw)" @close="trace=undefined">
+      <el-alert v-if="traceError" type="error" :title="traceError" :closable="false"/>
+      <section v-if="trace" v-loading="traceLoading" class="trace-panel">
+        <h3>{{trace.job?.id}} · {{trace.job?.product_name}} · {{trace.state}}</h3>
+        <p>待同步财务来源 {{trace.pendingSources??0}} 条</p>
+        <el-collapse>
+          <el-collapse-item title="质量检验" name="quality"><Grid compact :rows="trace.inspections||[]" :cols="{id:'检验号',kind:'来源',lot:'批号',qty:'送检',passed:'通过',scrapped:'报废',state:'状态'}"/></el-collapse-item>
+          <el-collapse-item title="报工、领料与成本" name="production"><Grid compact :rows="trace.reports||[]" :cols="{seq:'工序',title:'工序',employee:'操作人',qty:'数量',minutes:'分钟'}"/><Grid compact :rows="trace.movements||[]" :cols="{created_at:'时间',business_no:'库存单',action:'业务',product_name:'商品',lot:'批号',qty:'数量',amount:'金额'}"/><Grid compact :rows="trace.costs||[]" :cols="{business_no:'库存单',quantity:'数量',cost:'成本',source_state:'来源',voucher:'凭证',voucher_status:'凭证状态'}"/></el-collapse-item>
+          <el-collapse-item title="财务凭证与单据关系" name="finance"><Grid compact :rows="trace.vouchers||[]" :cols="{id:'凭证',source:'来源',period:'期间',status:'状态',memo:'摘要'}"/><Grid compact :rows="trace.links||[]" :cols="{source_no:'来源',target_no:'目标',relation:'关系',created_at:'时间'}"/></el-collapse-item>
+        </el-collapse>
+      </section>
+    </el-dialog>
   </Desk>
 </template>
+<style scoped>
+.trace-panel{overflow-wrap:anywhere}.trace-panel p{line-height:1.7}
+</style>

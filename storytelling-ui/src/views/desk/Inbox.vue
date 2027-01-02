@@ -28,7 +28,11 @@ import {readError} from '@/utils/feedback'
 import {time} from '@/api/trade'
 import {access} from '@/router'
 const route=useRoute(),router=useRouter(),tab=ref('orders'),keyword=ref(''),mine=ref(false)
-const labels:Record<string,string[]>={unread:['未读消息',''],picking:['待发运','/wms/picking'],quality:['待检验','/qms/inspections'],jobs:['未完工','/mfg/jobs'],repairs:['维修中','/maintenance/devices'],expenses:['待审核费用与工时','/projects/charges']}
+const labels:Record<string,string[]>={unread:['未读消息',''],picking:['待发运','/wms/picking'],quality:['待检验','/qms/inspections'],jobs:['未完工','/mfg/jobs'],repairs:['维修中','/maintenance/devices'],expenses:['待审核费用与工时','/projects/charges'],
+  qualityPending:['质量待处理','/qms/inspections'],qualityQuarantine:['质量隔离','/qms/inspections?state=QUARANTINE'],
+  costPendingInventory:['库存成本待同步','/accounting/cost'],costPendingCash:['收付来源待同步','/trade/settlements'],
+  costPendingJobs:['完工成本待同步','/accounting/cost'],costMismatches:['成本来源异常','/trade/settlements'],
+  traceUnresolved:['未闭环追溯','/qms/inspections']}
 const states:Record<string,string>={...transfer,APPROVED:'已批准',PARTIAL:'部分履约',CLOSED:'已关闭',COMPLETED:'已完成'}
 const queues=ref<Record<string,number>>({}),orders=ref<object[]>([]),audit=ref<object[]>([]),alerts=ref<object[]>([]),favorites=ref<string[]>([])
 const available=Object.keys(access).filter(k=>access[k].some(can)&&k!=='/desk/inbox')
@@ -55,9 +59,18 @@ async function load(){
   loading.value=true;error.value=''
   try{
     const [counts,list,log,pins,rows]=await Promise.all([
-      get<Record<string,number>>('/erp/workbench/overview',undefined,true),get<object[]>('/erp/notifications',undefined,true),
+      get<Record<string,any>>('/erp/workbench/overview',undefined,true),get<object[]>('/erp/notifications',undefined,true),
       get<object[]>('/erp/workbench/audit',undefined,true),get<string[]>('/erp/workbench/favorites',undefined,true),query()])
-    queues.value=counts;alerts.value=list;audit.value=log;favorites.value=pins;orders.value=rows
+    const flat:Record<string,number>={...Object.fromEntries(Object.entries(counts).filter(([,v])=>typeof v==='number'))}
+    const add=(key:string,value:any)=>{if(value!=null)flat[key]=Number(value)}
+    add('qualityPending',counts.qualitySummary?.pending)
+    add('qualityQuarantine',counts.qualitySummary?.quarantine)
+    add('costPendingInventory',counts.costSummary?.pendingInventory)
+    add('costPendingCash',counts.costSummary?.pendingCash)
+    add('costPendingJobs',counts.costSummary?.pendingJobs)
+    add('costMismatches',counts.costSummary?.mismatches)
+    add('traceUnresolved',counts.traceSummary?.unresolved)
+    queues.value=flat;alerts.value=list;audit.value=log;favorites.value=pins;orders.value=rows
   }catch(e){error.value=readError(e)}
   finally{loading.value=false}
 }

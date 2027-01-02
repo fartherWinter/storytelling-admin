@@ -55,7 +55,10 @@ public class SysPostServiceImpl extends ServiceImpl<SysPostMapper, SysPost>
 
     @Override
     public List<Long> selectPostListByUserId(Long userId) {
-        return null;
+        if (userId == null) {
+            return java.util.Collections.emptyList();
+        }
+        return postMapper.selectPostListByUserId(userId);
     }
 
     /**
@@ -97,7 +100,14 @@ public class SysPostServiceImpl extends ServiceImpl<SysPostMapper, SysPost>
 
     @Override
     public int deletePostById(Long postId) {
-        return 0;
+        SysPost post = selectPostById(postId);
+        if (post == null) {
+            throw new StorytellingBindException("岗位不存在");
+        }
+        if (countUserPostById(postId) > 0) {
+            throw new StorytellingBindException(String.format("%1$s已分配,不能删除", post.getPostName()));
+        }
+        return postMapper.deletePostById(postId);
     }
 
     /**

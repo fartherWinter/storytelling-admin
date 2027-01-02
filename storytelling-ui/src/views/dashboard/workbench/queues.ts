@@ -150,15 +150,33 @@ const reports:Queue = {
 const desk:Queue = {
   key:'desk',title:'岗位待办',url:'/desk/inbox',hint:'按当前账号可办理的事项汇总',columns:['事项','数量','处理入口'],size:10,
   async load(p){
-    const data=await get<Record<string,number>>('/erp/workbench/queues')
+    const data=await get<Record<string,any>>('/erp/workbench/queues')
     const labels:Record<string,[string,string,string]>={
       unread:['未读消息','单据与消息','/desk/inbox?tab=alerts'],picking:['待发运预留','预留与拣货','/wms/picking'],
       quality:['待检验','检验与追溯','/qms/inspections'],jobs:can('erp:mfg:plan')?['未完工计划','生产计划','/mfg/plans']:['未完工计划','车间工单','/mfg/jobs'],
-      repairs:['维修中','设备与维保','/maintenance/devices'],expenses:['待审核工时与费用','工时与费用','/projects/charges']
+      repairs:['维修中','设备与维保','/maintenance/devices'],expenses:['待审核工时与费用','工时与费用','/projects/charges'],
+      qualityPending:['质量待处理','检验与追溯','/qms/inspections'],
+      qualityQuarantine:['质量隔离','检验与追溯','/qms/inspections?state=QUARANTINE'],
+      costPendingInventory:['库存成本待同步','存货成本与毛利','/accounting/cost'],
+      costPendingCash:['收付来源待同步','来源核对','/trade/settlements'],
+      costPendingJobs:['完工成本待同步','存货成本与毛利','/accounting/cost'],
+      costMismatches:['成本来源异常','来源核对','/trade/settlements'],
+      traceUnresolved:['未闭环追溯','检验与追溯','/qms/inspections']
     }
-    const records=Object.keys(data).filter(k=>labels[k]).map(id=>{
+    const values:Record<string,number>={
+      ...Object.fromEntries(Object.entries(data).filter(([,v])=>typeof v==='number'))
+    }
+    const add=(key:string,value:unknown)=>{if(value!=null)values[key]=Number(value)}
+    add('qualityPending',data.qualitySummary?.pending)
+    add('qualityQuarantine',data.qualitySummary?.quarantine)
+    add('costPendingInventory',data.costSummary?.pendingInventory)
+    add('costPendingCash',data.costSummary?.pendingCash)
+    add('costPendingJobs',data.costSummary?.pendingJobs)
+    add('costMismatches',data.costSummary?.mismatches)
+    add('traceUnresolved',data.traceSummary?.unresolved)
+    const records=Object.keys(values).filter(k=>labels[k]).map(id=>{
       const [title,action,url]=labels[id]
-      return {id,title,code:'',values:[data[id],action],info:{当前数量:data[id]},action,url}
+      return {id,title,code:'',values:[values[id],action],info:{当前数量:values[id]},action,url}
     })
     return local(records,p,r=>r)
   }

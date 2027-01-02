@@ -113,3 +113,9 @@ pwsh -NoProfile -File ./scripts/Stop-All.ps1
 | `downloads`、`files` | 验收下载样本与报表服务文件；文件名使用独立标识 |
 
 判读时先看 `results.json` 的 `mode`、`modules`、`success`，再进对应运行目录。最近结果中未选模块的专项 JSON 可能为 `null`。如失败，参照[排错手册](TROUBLESHOOTING.md)。
+
+## Chronos 4.3 业务闭环验收
+
+Operations 验收使用隔离前缀调用质量追溯、生产追溯和岗位工作台接口，确认检验、处置、收货、库存、报工、成本来源和凭证能够沿业务编号复核；浏览器验收在质量页和工单页核对全链路只读入口。该部分不写入生产环境，也不修改现有工作流服务。
+
+发布前可执行 `pwsh -NoProfile -File ./scripts/Release-Check.ps1 -Offline` 进行本地门禁检查；需要包含完整验收时追加 `-FullAcceptance`。4.3 的版本范围和证据模板见[发布记录](RELEASE_4_3.md)，后续季度路线见[产品化路线图](PRODUCT_ROADMAP_2027_2028.md)。

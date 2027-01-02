@@ -7,6 +7,8 @@ import com.chennian.storytelling.bean.model.mall.LogisticsTrackingDetail;
 
 
 import java.util.List;
+import java.util.Map;
+import java.time.LocalDateTime;
 
 /**
  * 物流跟踪服务接口
@@ -119,4 +121,9 @@ public interface LogisticsTrackingService extends IService<LogisticsTracking> {
      * @return 超时订单列表
      */
     List<LogisticsTracking> getOverdueDeliveries(int hours);
+
+    /**
+     * 汇总指定时间范围内的物流状态和履约指标。
+     */
+    Map<String, Object> getLogisticsStatistics(LocalDateTime startTime, LocalDateTime endTime);
 }

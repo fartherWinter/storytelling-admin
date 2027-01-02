@@ -69,3 +69,7 @@ pwsh -NoProfile -File ./scripts/acceptance/Accounting.ps1 -Environment acceptanc
 | 预算 1,000，占用 600，再占 401 | 后一笔拒绝；先执行 400 再释放剩余 200，可用 600 |
 | 资产 1,200，残值 0，12 期 | 购置当月不提，次月重复操作后累计折旧 100，只有一张折旧凭证 |
 | 领料 200，按原批次退 20，人工 60，投产 10 件，分两次合格 4 件和 5 件 | 第一次入库 96，累计入库 216，报废结损 24，在制结余 0 |
+
+## Chronos 4.3 成本来源聚合
+
+工作台的 `pendingInventory`、`pendingCash`、`pendingJobs` 和 `mismatches` 只用于定位待复核事项；进入成本页或往来页后仍使用原有同步、核销和凭证动作。生产工单来源证据可通过 `GET /erp/accounting/sources/production/{jobId}` 读取，接口按 `erp:accounting:cost` 或 `erp:mfg:jobs` 放行。

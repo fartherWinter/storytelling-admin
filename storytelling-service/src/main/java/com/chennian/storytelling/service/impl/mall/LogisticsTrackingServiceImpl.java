@@ -15,7 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 物流跟踪服务实现类
@@ -198,6 +201,53 @@ public class LogisticsTrackingServiceImpl extends ServiceImpl<LogisticsTrackingM
                    .orderByAsc(LogisticsTracking::getEstimatedDeliveryTime);
         
         return list(queryWrapper);
+    }
+
+    @Override
+    public Map<String, Object> getLogisticsStatistics(LocalDateTime startTime, LocalDateTime endTime) {
+        LocalDateTime effectiveStart = startTime == null ? LocalDateTime.now().minusDays(30) : startTime;
+        LocalDateTime effectiveEnd = endTime == null ? LocalDateTime.now() : endTime;
+        if (effectiveStart.isAfter(effectiveEnd)) {
+            throw new IllegalArgumentException("开始时间不能晚于结束时间");
+        }
+
+        LambdaQueryWrapper<LogisticsTracking> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.ge(LogisticsTracking::getCreateTime, effectiveStart)
+                .le(LogisticsTracking::getCreateTime, effectiveEnd);
+        List<LogisticsTracking> records = list(queryWrapper);
+
+        long delivered = records.stream().filter(item -> Integer.valueOf(4).equals(item.getStatus())).count();
+        long abnormal = records.stream().filter(item -> Integer.valueOf(5).equals(item.getStatus())).count();
+        long returned = records.stream().filter(item -> Integer.valueOf(6).equals(item.getStatus())).count();
+        long pending = records.stream().filter(item -> Integer.valueOf(0).equals(item.getStatus())).count();
+        long inTransit = records.stream().filter(item -> Integer.valueOf(1).equals(item.getStatus())
+                || Integer.valueOf(2).equals(item.getStatus())
+                || Integer.valueOf(3).equals(item.getStatus())).count();
+
+        long deliveredWithDuration = records.stream()
+                .filter(item -> Integer.valueOf(4).equals(item.getStatus())
+                        && item.getCreateTime() != null && item.getActualDeliveryTime() != null)
+                .count();
+        double averageDeliveryHours = records.stream()
+                .filter(item -> Integer.valueOf(4).equals(item.getStatus())
+                        && item.getCreateTime() != null && item.getActualDeliveryTime() != null)
+                .mapToLong(item -> Duration.between(item.getCreateTime(), item.getActualDeliveryTime()).toMinutes())
+                .average()
+                .orElse(0D) / 60D;
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("startTime", effectiveStart);
+        result.put("endTime", effectiveEnd);
+        result.put("total", records.size());
+        result.put("pending", pending);
+        result.put("inTransit", inTransit);
+        result.put("delivered", delivered);
+        result.put("abnormal", abnormal);
+        result.put("returned", returned);
+        result.put("deliveryRate", records.isEmpty() ? 0D : (double) delivered / records.size());
+        result.put("averageDeliveryHours", Math.round(averageDeliveryHours * 100.0D) / 100.0D);
+        result.put("deliveredWithDuration", deliveredWithDuration);
+        return result;
     }
 
 

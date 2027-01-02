@@ -12,12 +12,15 @@ import com.chennian.storytelling.bean.param.UserProfileParam;
 import com.chennian.storytelling.common.constant.UserConstants;
 import com.chennian.storytelling.common.exception.ServiceException;
 import com.chennian.storytelling.common.exception.StorytellingBindException;
+import com.chennian.storytelling.common.utils.PageParam;
 import cn.dev33.satoken.stp.StpUtil;
 import java.util.Arrays;
 import java.util.Objects;
 import com.chennian.storytelling.common.utils.SpringUtils;
 import com.chennian.storytelling.common.utils.StringUtils;
 import com.chennian.storytelling.dao.*;
+import com.chennian.storytelling.dao.SysPostMapper;
+import com.chennian.storytelling.dao.SysRoleMapper;
 import com.chennian.storytelling.service.SysUserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +45,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
 
     private final SysUserRoleMapper sysUserRoleMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private SysRoleMapper sysRoleMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private SysPostMapper sysPostMapper;
+
 
 
     public SysUserServiceImpl (SysUserMapper sysUserMapper, SysUserPostMapper sysUserPostMapper, SysUserRoleMapper sysUserRoleMapper) {
@@ -62,6 +71,32 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
     @Override
     public List<SysUser> selectUnallocatedList(SysUser user) {
         return sysUserMapper.selectUnallocatedList(user);
+    }
+
+    @Override
+    public IPage<SysUser> selectAllocatedPage(PageParam<SysUser> page, SysUser user) {
+        if (user == null || user.getRoleId() == null) {
+            throw new IllegalArgumentException("roleId must not be null");
+        }
+        return sysUserMapper.selectAllocatedPage(
+                page,
+                user.getRoleId(),
+                user.getUserName(),
+                user.getPhoneNumber(),
+                SecurityUtils.getUserId());
+    }
+
+    @Override
+    public IPage<SysUser> selectUnallocatedPage(PageParam<SysUser> page, SysUser user) {
+        if (user == null || user.getRoleId() == null) {
+            throw new IllegalArgumentException("roleId must not be null");
+        }
+        return sysUserMapper.selectUnallocatedPage(
+                page,
+                user.getRoleId(),
+                user.getUserName(),
+                user.getPhoneNumber(),
+                SecurityUtils.getUserId());
     }
 
     @Override
@@ -89,12 +124,24 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
 
     @Override
     public String selectUserRoleGroup(String userName) {
-        return null;
+        if (StringUtils.isEmpty(userName)) {
+            return "";
+        }
+        return sysRoleMapper.selectRolesByUserName(userName).stream()
+                .map(com.chennian.storytelling.bean.model.SysRole::getRoleName)
+                .filter(StringUtils::isNotEmpty)
+                .collect(java.util.stream.Collectors.joining(","));
     }
 
     @Override
     public String selectUserPostGroup(String userName) {
-        return null;
+        if (StringUtils.isEmpty(userName)) {
+            return "";
+        }
+        return sysPostMapper.selectPostsByUserName(userName).stream()
+                .map(com.chennian.storytelling.bean.model.SysPost::getPostName)
+                .filter(StringUtils::isNotEmpty)
+                .collect(java.util.stream.Collectors.joining(","));
     }
 
     /**
@@ -345,7 +392,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
 
     @Override
     public boolean updateUserAvatar(String userName, String avatar) {
-        return false;
+        if (StringUtils.isEmpty(userName) || StringUtils.isEmpty(avatar)) {
+            return false;
+        }
+        return sysUserMapper.updateUserAvatar(userName, avatar) > 0;
     }
 
 
@@ -388,13 +438,65 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
 
     @Override
     public String importUser(List<SysUser> userList, Boolean isUpdateSupport, String operName) {
-        return null;
+        if (userList == null || userList.isEmpty()) {
+            return "导入用户数据为空";
+        }
+        int success = 0;
+        int skipped = 0;
+        List<String> errors = new ArrayList<>();
+        boolean updateSupport = Boolean.TRUE.equals(isUpdateSupport);
+        for (SysUser source : userList) {
+            if (source == null || StringUtils.isEmpty(source.getUserName())) {
+                skipped++;
+                errors.add("存在缺少登录账号的记录");
+                continue;
+            }
+            try {
+                SysUser existing = sysUserMapper.selectUserByName(source.getUserName());
+                if (existing != null) {
+                    if (!updateSupport) {
+                        skipped++;
+                        errors.add(source.getUserName() + " 已存在");
+                        continue;
+                    }
+                    source.setUserId(existing.getUserId());
+                    source.setUpdateBy(operName);
+                    updateUser(source);
+                } else {
+                    source.setCreateBy(operName);
+                    if (StringUtils.isEmpty(source.getPassword())) {
+                        source.setPassword("123456");
+                    }
+                    insertUser(source);
+                }
+                success++;
+            } catch (RuntimeException ex) {
+                skipped++;
+                errors.add(source.getUserName() + ": " + ex.getMessage());
+            }
+        }
+        StringBuilder result = new StringBuilder("成功导入 ").append(success).append(" 条");
+        if (skipped > 0) {
+            result.append("，跳过 ").append(skipped).append(" 条");
+            if (!errors.isEmpty()) {
+                result.append("（").append(String.join("；", errors)).append("）");
+            }
+        }
+        return result.toString();
     }
 
 
     @Override
     public List<SysUser> selectUserList(SysUser user) {
-        return null;
+        SysUserSearchBo search = new SysUserSearchBo();
+        if (user != null) {
+            search.setUserName(user.getUserName());
+            search.setDeptId(user.getDeptId());
+            search.setPhoneNumber(user.getPhoneNumber());
+            search.setStatus(user.getStatus() == null ? null : String.valueOf(user.getStatus()));
+        }
+        IPage<SysUser> page = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 10000);
+        return findByPage(page, search).getRecords();
     }
 
     @Override

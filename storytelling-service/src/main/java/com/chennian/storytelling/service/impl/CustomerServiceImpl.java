@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.chennian.storytelling.bean.model.Customer;
+import com.chennian.storytelling.bean.model.Product;
 import com.chennian.storytelling.bean.model.SalesOrder;
 import com.chennian.storytelling.bean.model.SalesOrderItem;
 import com.chennian.storytelling.bean.vo.CustomerFollowupVO;
@@ -13,7 +14,9 @@ import com.chennian.storytelling.bean.vo.MobileCustomerVO;
 import com.chennian.storytelling.common.exception.ServiceException;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.dao.CustomerMapper;
+import com.chennian.storytelling.dao.ProductMapper;
 import com.chennian.storytelling.dao.SalesOrderMapper;
+import com.chennian.storytelling.dao.SalesOrderItemMapper;
 import com.chennian.storytelling.service.CustomerService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.BeanUtils;
@@ -27,9 +30,11 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashSet;
 import java.util.stream.Collectors;
 
 /**
@@ -44,6 +49,12 @@ public class CustomerServiceImpl extends ServiceImpl<CustomerMapper, Customer> i
 
     @Autowired
     private CustomerMapper customerMapper;
+
+    @Autowired
+    private SalesOrderItemMapper salesOrderItemMapper;
+
+    @Autowired
+    private ProductMapper productMapper;
 
     /**
      * 分页查询客户列表
@@ -464,36 +475,68 @@ public class CustomerServiceImpl extends ServiceImpl<CustomerMapper, Customer> i
         
         // 查询客户的历史订单
         LambdaQueryWrapper<SalesOrder> orderWrapper = new LambdaQueryWrapper<>();
-        orderWrapper.eq(SalesOrder::getCustomerId, customerId);
+        orderWrapper.eq(SalesOrder::getCustomerId, customerId)
+                .ne(SalesOrder::getStatus, "4");
         List<SalesOrder> customerOrders = salesOrderMapper.selectList(orderWrapper);
-        
-        // 获取客户历史购买的产品ID列表
-        List<Long> purchasedProductIds = new ArrayList<>();
-        for (SalesOrder order : customerOrders) {
-            // 这里假设有一个方法可以获取订单中的产品ID列表
-            // 实际实现中应该查询订单明细表获取产品ID
-            List<SalesOrderItem> items = order.getItems();
-            if (items != null) {
-                for (SalesOrderItem item : items) {
-                    purchasedProductIds.add(item.getProductId());
-                }
+
+        List<Long> orderIds = customerOrders.stream()
+                .map(SalesOrder::getOrderId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
+        List<SalesOrderItem> purchasedItems = orderIds.isEmpty()
+                ? List.of()
+                : salesOrderItemMapper.selectList(new LambdaQueryWrapper<SalesOrderItem>()
+                .in(SalesOrderItem::getOrderId, orderIds));
+
+        Set<Long> purchasedProductIds = purchasedItems.stream()
+                .map(SalesOrderItem::getProductId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        Map<Long, Integer> categoryWeights = new HashMap<>();
+        for (SalesOrderItem item : purchasedItems) {
+            if (item.getProductId() == null) {
+                continue;
+            }
+            Product purchasedProduct = productMapper.selectById(item.getProductId());
+            if (purchasedProduct != null && purchasedProduct.getCategoryId() != null) {
+                int quantity = item.getQuantity() == null || item.getQuantity() < 1 ? 1 : item.getQuantity();
+                categoryWeights.merge(purchasedProduct.getCategoryId(), quantity, Integer::sum);
             }
         }
-        
-        // 模拟基于客户历史购买记录的推荐算法
-        // 实际项目中可能需要更复杂的推荐算法或调用专门的推荐服务
-        List<Map<String, Object>> recommendations = new ArrayList<>();
-        
-        // 模拟5个推荐产品
-        for (int i = 1; i <= 5; i++) {
-            Map<String, Object> product = new HashMap<>();
-            product.put("productId", 100L + i);
-            product.put("productName", "推荐产品" + i);
-            product.put("price", new BigDecimal("99." + i));
-            product.put("description", "基于您的购买历史推荐");
-            product.put("matchScore", 95 - i * 5); // 模拟匹配度分数
-            recommendations.add(product);
-        }
+
+        List<Product> candidates = productMapper.selectList(new LambdaQueryWrapper<Product>()
+                .eq(Product::getStatus, 1)
+                .notIn(!purchasedProductIds.isEmpty(), Product::getProductId, purchasedProductIds)
+                .orderByDesc(Product::getCreateTime, Product::getProductId));
+        int maxWeight = categoryWeights.values().stream().max(Integer::compareTo).orElse(0);
+        List<Map<String, Object>> recommendations = candidates.stream()
+                .filter(product -> product.getProductId() != null
+                        && !purchasedProductIds.contains(product.getProductId()))
+                .map(product -> {
+                    int weight = product.getCategoryId() == null ? 0
+                            : categoryWeights.getOrDefault(product.getCategoryId(), 0);
+                    int matchScore = maxWeight == 0 ? 50 : 50 + Math.min(45, weight * 45 / maxWeight);
+                    Map<String, Object> recommendation = new LinkedHashMap<>();
+                    recommendation.put("productId", product.getProductId());
+                    recommendation.put("productCode", product.getProductCode());
+                    recommendation.put("productName", product.getProductName());
+                    recommendation.put("price", product.getSalePrice());
+                    recommendation.put("description", weight > 0
+                            ? "基于您历史购买的同类商品推荐"
+                            : "基于当前启用商品推荐");
+                    recommendation.put("matchScore", matchScore);
+                    recommendation.put("categoryId", product.getCategoryId());
+                    return recommendation;
+                })
+                .sorted((left, right) -> {
+                    int score = Integer.compare((Integer) right.get("matchScore"), (Integer) left.get("matchScore"));
+                    if (score != 0) {
+                        return score;
+                    }
+                    return Long.compare((Long) left.get("productId"), (Long) right.get("productId"));
+                })
+                .limit(5)
+                .collect(Collectors.toList());
         
         // 构建结果
         Map<String, Object> result = new HashMap<>();

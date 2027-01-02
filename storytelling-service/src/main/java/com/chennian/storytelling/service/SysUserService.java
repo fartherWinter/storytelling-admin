@@ -6,6 +6,7 @@ import com.chennian.storytelling.bean.dto.AppProfileDto;
 import com.chennian.storytelling.bean.model.SysUser;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.chennian.storytelling.bean.param.UserProfileParam;
+import com.chennian.storytelling.common.utils.PageParam;
 
 import java.util.List;
 
@@ -29,6 +30,10 @@ public interface SysUserService extends IService<SysUser> {
      * @return 用户信息集合信息
      */
     public List<SysUser> selectUnallocatedList(SysUser user);
+
+    IPage<SysUser> selectAllocatedPage(PageParam<SysUser> page, SysUser user);
+
+    IPage<SysUser> selectUnallocatedPage(PageParam<SysUser> page, SysUser user);
 
     /**
      * 通过用户名查询用户

@@ -145,9 +145,7 @@ public class LogisticsController {
             @ApiParam("开始时间") @RequestParam(required = false) LocalDateTime startTime,
             @ApiParam("结束时间") @RequestParam(required = false) LocalDateTime endTime) {
         
-        // 这里可以添加统计逻辑
-        // Object statistics = logisticsTrackingService.getLogisticsStatistics(startTime, endTime);
-        return ServerResponseEntity.success("统计功能待实现");
+        return ServerResponseEntity.success(logisticsTrackingService.getLogisticsStatistics(startTime, endTime));
     }
 
     @ApiOperation("根据运单号查询物流轨迹（公开接口）")

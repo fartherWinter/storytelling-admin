@@ -52,6 +52,24 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     public List<SysUser> selectUnallocatedList(SysUser user);
 
     /**
+     * 分页查询已分配到角色的用户。
+     */
+    IPage<SysUser> selectAllocatedPage(IPage<SysUser> page,
+                                       @Param("roleId") Long roleId,
+                                       @Param("userName") String userName,
+                                       @Param("phoneNumber") String phoneNumber,
+                                       @Param("actor") Long actor);
+
+    /**
+     * 分页查询尚未分配到角色的用户。
+     */
+    IPage<SysUser> selectUnallocatedPage(IPage<SysUser> page,
+                                         @Param("roleId") Long roleId,
+                                         @Param("userName") String userName,
+                                         @Param("phoneNumber") String phoneNumber,
+                                         @Param("actor") Long actor);
+
+    /**
      * 通过用户名查询用户
      *
      * @param userName 用户名

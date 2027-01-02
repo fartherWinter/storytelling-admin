@@ -30,6 +30,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Random;
+import java.nio.charset.StandardCharsets;
+import java.net.URLEncoder;
+import java.io.IOException;
 
 /**
  * 系统用户管理控制器
@@ -164,8 +167,41 @@ public class SystemUserController {
     @Operation(summary = "导出用户")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.EXPORT, description = "导出用户")
     public ServerResponseEntity<Void> export(HttpServletResponse response, SysUser user) {
-        // TODO: 实现用户数据导出功能
-        return ServerResponseEntity.success();
+        List<SysUser> users = sysUserService.selectUserList(user);
+        StringBuilder csv = new StringBuilder("\uFEFF")
+                .append("用户ID,登录账号,用户昵称,部门,邮箱,手机号码,状态,创建时间\r\n");
+        for (SysUser item : users) {
+            csv.append(csvCell(item.getUserId()))
+                    .append(',').append(csvCell(item.getUserName()))
+                    .append(',').append(csvCell(item.getNickName()))
+                    .append(',').append(csvCell(item.getDeptName()))
+                    .append(',').append(csvCell(item.getEmail()))
+                    .append(',').append(csvCell(item.getPhoneNumber()))
+                    .append(',').append(csvCell(item.getStatus()))
+                    .append(',').append(csvCell(item.getCreateTime()))
+                    .append("\r\n");
+        }
+        try {
+            response.reset();
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setContentType("text/csv;charset=UTF-8");
+            response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''"
+                    + URLEncoder.encode("用户数据.csv", StandardCharsets.UTF_8));
+            response.getOutputStream().write(csv.toString().getBytes(StandardCharsets.UTF_8));
+            response.flushBuffer();
+            return null;
+        } catch (IOException ex) {
+            throw new IllegalStateException("用户数据导出失败", ex);
+        }
+    }
+
+    private String csvCell(Object value) {
+        String text = value == null ? "" : String.valueOf(value);
+        String leading = text.stripLeading();
+        if (!leading.isEmpty() && "=+@-".indexOf(leading.charAt(0)) >= 0) {
+            text = "'" + text;
+        }
+        return "\"" + text.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\"";
     }
 
     /**

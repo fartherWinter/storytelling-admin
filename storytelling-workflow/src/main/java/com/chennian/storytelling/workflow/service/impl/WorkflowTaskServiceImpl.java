@@ -24,6 +24,9 @@ import java.util.*;
 @Transactional
 public class WorkflowTaskServiceImpl implements WorkflowTaskService {
 
+    private static final String REMINDER_TIME_VARIABLE = "workflowReminderTime";
+    private static final String REMINDER_MESSAGE_VARIABLE = "workflowReminderMessage";
+
     @Autowired
     private TaskService taskService;
 
@@ -455,12 +458,32 @@ public class WorkflowTaskServiceImpl implements WorkflowTaskService {
 
     @Override
     public void setTaskReminder(String taskId, Date reminderTime, String reminderMessage) {
-        throw new UnsupportedOperationException("Task reminder delivery is not implemented");
+        if (taskId == null || taskId.isBlank()) {
+            throw new IllegalArgumentException("taskId must not be blank");
+        }
+        if (reminderTime == null) {
+            throw new IllegalArgumentException("reminderTime must not be null");
+        }
+        if (reminderTime.before(new Date())) {
+            throw new IllegalArgumentException("reminderTime must be in the future");
+        }
+        ensureTaskExists(taskId);
+        taskService.setVariableLocal(taskId, REMINDER_TIME_VARIABLE, reminderTime);
+        taskService.setVariableLocal(taskId, REMINDER_MESSAGE_VARIABLE,
+                reminderMessage == null ? "" : reminderMessage);
     }
 
     @Override
     public void cancelTaskReminder(String taskId) {
-        throw new UnsupportedOperationException("Task reminder delivery is not implemented");
+        ensureTaskExists(taskId);
+        taskService.removeVariableLocal(taskId, REMINDER_TIME_VARIABLE);
+        taskService.removeVariableLocal(taskId, REMINDER_MESSAGE_VARIABLE);
+    }
+
+    private void ensureTaskExists(String taskId) {
+        if (taskService.createTaskQuery().taskId(taskId).singleResult() == null) {
+            throw new FlowableObjectNotFoundException("Task not found: " + taskId, Task.class);
+        }
     }
 
 }

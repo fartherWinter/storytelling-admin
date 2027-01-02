@@ -16,6 +16,7 @@ import com.chennian.storytelling.common.response.ServerResponseEntity;
 import com.chennian.storytelling.common.utils.PageParam;
 import com.chennian.storytelling.service.SysRoleService;
 import com.chennian.storytelling.service.SysRoleMenuService;
+import com.chennian.storytelling.service.SysUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.validation.annotation.Validated;
@@ -37,11 +38,14 @@ public class SystemRoleController {
 
     private final SysRoleService sysRoleService;
     private final SysRoleMenuService sysRoleMenuService;
+    private final SysUserService sysUserService;
     
     public SystemRoleController(SysRoleService sysRoleService, 
-                               SysRoleMenuService sysRoleMenuService) {
+                               SysRoleMenuService sysRoleMenuService,
+                               SysUserService sysUserService) {
         this.sysRoleService = sysRoleService;
         this.sysRoleMenuService = sysRoleMenuService;
+        this.sysUserService = sysUserService;
     }
 
     /**
@@ -153,8 +157,18 @@ public class SystemRoleController {
     @SaCheckPermission("system:role:edit")
     @Operation(summary = "查询已分配用户角色列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "查询已分配用户角色列表")
-    public ServerResponseEntity<IPage> allocatedList(SysRole sysRole, PageParam page) {
-        return ServerResponseEntity.showFailMsg("角色已分配用户分页查询尚未实现");
+    public ServerResponseEntity<IPage<com.chennian.storytelling.bean.model.SysUser>> allocatedList(SysRole sysRole,
+                                                                                                    @RequestParam(required = false) String userName,
+                                                                                                    @RequestParam(required = false) String phoneNumber,
+                                                                                                    PageParam<com.chennian.storytelling.bean.model.SysUser> page) {
+        if (sysRole.getRoleId() == null) {
+            return ServerResponseEntity.showFailMsg("角色ID不能为空");
+        }
+        com.chennian.storytelling.bean.model.SysUser filter = new com.chennian.storytelling.bean.model.SysUser();
+        filter.setRoleId(sysRole.getRoleId());
+        filter.setUserName(userName);
+        filter.setPhoneNumber(phoneNumber);
+        return ServerResponseEntity.success(sysUserService.selectAllocatedPage(page, filter));
     }
 
     /**
@@ -164,8 +178,18 @@ public class SystemRoleController {
     @SaCheckPermission("system:role:edit")
     @Operation(summary = "查询未分配用户角色列表")
     @EventTrack(title = ModelType.SYSTEM, businessType = BusinessType.SEARCH, description = "查询未分配用户角色列表")
-    public ServerResponseEntity<IPage> unallocatedList(SysRole sysRole, PageParam page) {
-        return ServerResponseEntity.showFailMsg("角色未分配用户分页查询尚未实现");
+    public ServerResponseEntity<IPage<com.chennian.storytelling.bean.model.SysUser>> unallocatedList(SysRole sysRole,
+                                                                                                      @RequestParam(required = false) String userName,
+                                                                                                      @RequestParam(required = false) String phoneNumber,
+                                                                                                      PageParam<com.chennian.storytelling.bean.model.SysUser> page) {
+        if (sysRole.getRoleId() == null) {
+            return ServerResponseEntity.showFailMsg("角色ID不能为空");
+        }
+        com.chennian.storytelling.bean.model.SysUser filter = new com.chennian.storytelling.bean.model.SysUser();
+        filter.setRoleId(sysRole.getRoleId());
+        filter.setUserName(userName);
+        filter.setPhoneNumber(phoneNumber);
+        return ServerResponseEntity.success(sysUserService.selectUnallocatedPage(page, filter));
     }
 
     /**

@@ -24,10 +24,80 @@ public class BusinessDeskController {
         var data=new LinkedHashMap<String,Object>();
         data.put("unread",db.queryForObject("SELECT COUNT(*) FROM erp_notification WHERE user_id=? AND read_at IS NULL",Long.class,user()));
         if(StpUtil.hasPermission("erp:wms:pick"))data.put("picking",db.queryForObject("SELECT COUNT(*) FROM erp_stock_reservation WHERE remaining>0",Long.class));
-        if(StpUtil.hasPermission("erp:qms:view"))data.put("quality",db.queryForObject("SELECT COUNT(*) FROM erp_ops_inspection WHERE qty>passed+scrapped",Long.class));
+        if(StpUtil.hasPermission("erp:qms:view")) {
+            var quality = db.queryForObject("SELECT COUNT(*) FROM erp_ops_inspection WHERE qty>passed+scrapped",Long.class);
+            data.put("quality",quality);
+            var summary = new LinkedHashMap<String,Object>();
+            summary.put("pending",quality);
+            summary.put("quarantine",db.queryForObject("SELECT COUNT(*) FROM erp_ops_inspection WHERE state='QUARANTINE'",Long.class));
+            summary.put("inspectJobs",db.queryForObject("SELECT COUNT(DISTINCT job_id) FROM erp_ops_inspection WHERE job_id IS NOT NULL AND qty>passed+scrapped",Long.class));
+            data.put("qualitySummary",summary);
+            data.put("qualityItems",db.queryForList("""
+                SELECT CAST(i.id AS CHAR) id,'QUALITY' kind,
+                       COALESCE(i.lot,i.id) document,p.product_name product,
+                       i.qty-i.passed-i.scrapped quantity,i.state,
+                       CONCAT('/qms/inspections?keyword=',COALESCE(i.lot,i.id)) route
+                FROM erp_ops_inspection i JOIN erp_product p ON p.product_id=i.product_id
+                WHERE i.qty>i.passed+i.scrapped ORDER BY i.created_at LIMIT 20
+                """));
+        }
         if(StpUtil.hasPermission("erp:mfg:jobs"))data.put("jobs",db.queryForObject("SELECT COUNT(*) FROM erp_ops_job WHERE state<>'CANCELLED' AND qty>passed+scrapped",Long.class));
         if(StpUtil.hasPermission("erp:maintenance:view"))data.put("repairs",db.queryForObject("SELECT COUNT(*) FROM erp_ops_repair WHERE ended IS NULL",Long.class));
         if(StpUtil.hasPermission("erp:charges:review"))data.put("expenses",db.queryForObject("SELECT COUNT(*) FROM erp_ops_charge WHERE state='PENDING' AND owner_id<>?",Long.class,user()));
+        boolean costVisible = StpUtil.hasPermission("erp:accounting:cost");
+        boolean settlementVisible = StpUtil.hasPermission("erp:settlement:list");
+        if(costVisible || settlementVisible) {
+            var cost = new LinkedHashMap<String,Object>();
+            var pendingInventory = costVisible ? db.queryForObject("""
+                SELECT COUNT(*) FROM erp_inventory_log i
+                LEFT JOIN erp_fin_source s ON s.source=CONCAT('I:',i.id)
+                WHERE s.source IS NULL
+                """,Long.class) : 0L;
+            var pendingCash = settlementVisible ? db.queryForObject("""
+                SELECT COUNT(*) FROM erp_trade_entry e
+                LEFT JOIN erp_fin_source s ON s.source=CONCAT('T:',e.id)
+                WHERE s.source IS NULL AND e.event_type IN ('SETTLE','REFUND')
+                """,Long.class) : 0L;
+            var pendingJobs = costVisible ? db.queryForObject("""
+                SELECT COUNT(*) FROM erp_ops_job j
+                LEFT JOIN erp_fin_source s ON s.source=CONCAT('WIP:',j.id)
+                WHERE j.state='DONE' AND s.source IS NULL
+                """,Long.class) : 0L;
+            var mismatches = costVisible ? db.queryForObject("""
+                SELECT COUNT(*) FROM erp_fin_cost c
+                JOIN erp_fin_source s ON s.source=CONCAT('I:',c.log_id)
+                LEFT JOIN erp_fin_voucher v ON v.source=CONCAT('I:',c.log_id)
+                WHERE v.id IS NULL
+                """,Long.class) : 0L;
+            cost.put("pendingInventory",pendingInventory);
+            cost.put("pendingCash",pendingCash);
+            cost.put("pendingJobs",pendingJobs);
+            cost.put("mismatches",mismatches);
+            data.put("costSummary",cost);
+            if(costVisible) data.put("costItems",db.queryForList("""
+                SELECT CAST(i.id AS CHAR) id,'COST' kind,i.document_number document,
+                       i.product_name product,ABS(i.change_quantity) quantity,
+                       'PENDING' state,'/accounting/cost' route
+                FROM erp_inventory_log i
+                LEFT JOIN erp_fin_source s ON s.source=CONCAT('I:',i.id)
+                WHERE s.source IS NULL ORDER BY i.id LIMIT 20
+                """));
+        }
+        long unresolved = 0;
+        if(StpUtil.hasPermission("erp:qms:view")) {
+            unresolved += db.queryForObject("SELECT COUNT(*) FROM erp_ops_inspection WHERE qty>passed+scrapped",Long.class);
+        }
+        if(costVisible) {
+            unresolved += db.queryForObject("""
+                SELECT COUNT(*) FROM erp_inventory_log i
+                LEFT JOIN erp_fin_source s ON s.source=CONCAT('I:',i.id) WHERE s.source IS NULL
+                """,Long.class);
+        }
+        data.put("traceSummary",Map.of("unresolved",unresolved));
+        var workItems = new ArrayList<Map<String,Object>>();
+        if(data.get("qualityItems") instanceof List<?> rows) rows.forEach(r -> workItems.add((Map<String,Object>)r));
+        if(data.get("costItems") instanceof List<?> rows) rows.forEach(r -> workItems.add((Map<String,Object>)r));
+        data.put("workItems",workItems.stream().limit(40).toList());
         return success(data);
     }
     @GetMapping("/workbench/favorites")

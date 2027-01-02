@@ -208,6 +208,18 @@ INSERT INTO erp_product(product_code,product_name,unit,purchase_price,sale_price
         $shop=Call-Op "mfg/work-orders?page=1&shop=true&state=DONE&keyword=$job"
         Assert-Check ($shop.total -eq 1 -and $shop.rows[0].material -eq $done.material -and $detail.reports.Count -eq 1 -and $detail.moves.Count -ge 5 -and !$shop.moves) 'P45: workshop filters and lazy job history'
         Assert-Check ($done.state -eq 'DONE' -and $done.material -eq 180 -and $done.labor -eq 60 -and $done.passed -eq 10) 'P31 issue, return, supplement, labor and completion total 240'
+        $qualityTrace=Call-Op "qms/trace/$tag" -Who $AdminToken
+        $productionTrace=Call-Op "mfg/trace/$job" -Who $planner
+        $desk=Call-Op workbench/queues -Who $keeper
+        Assert-Check ($qualityTrace.inspections.Count -ge 2 -and $qualityTrace.dispositions.Count -ge 2 -and $qualityTrace.receipts.Count -ge 1 -and $qualityTrace.movements.Count -ge 1 -and $qualityTrace.links.Count -ge 1) 'P51/P52: quality trace joins inspection, disposition, receipt, movement and document links'
+        Assert-Check ($productionTrace.job.id -eq $job -and $productionTrace.reports.Count -eq 1 -and $productionTrace.movements.Count -ge 5 -and $productionTrace.costs -ne $null -and $productionTrace.vouchers -ne $null) 'P53: production trace joins report, material, cost and voucher evidence'
+        Assert-Check ($desk.qualitySummary -ne $null -and $desk.costSummary -ne $null -and $desk.traceSummary.unresolved -ge 0 -and $desk.workItems -ne $null) 'P54: workbench exposes permission-scoped quality, cost and unresolved trace queues'
+        $qualityV1=Invoke-Api "/v1/erp/qms/trace/$tag" GET $AdminToken
+        $productionV1=Invoke-Api "/v1/erp/mfg/trace/$job" GET $planner
+        Assert-Check ($qualityV1.code -eq '200' -and $productionV1.code -eq '200' -and $qualityV1.data.inspections.Count -eq $qualityTrace.inspections.Count -and $productionV1.data.movements.Count -eq $productionTrace.movements.Count) 'P55: versioned trace endpoints preserve legacy read results'
+        $unknownQuality=Invoke-Api "/v1/erp/qms/trace/$tag-unknown" GET $AdminToken
+        $unknownProduction=Invoke-Api "/v1/erp/mfg/trace/$([guid]::NewGuid())" GET $planner
+        Assert-Check ($unknownQuality.code -ne '200' -and $unknownQuality.HttpStatus -lt 500 -and $unknownProduction.code -ne '200' -and $unknownProduction.HttpStatus -lt 500) 'P55: unknown trace identifiers return business errors without server failures'
         Call-Op "trade/SALE/orders/$($sale.order.id)/fulfill" $send | Out-Null
         $executed=Call-Op $reviewPath
         $released=$executed.execution | Where-Object document -eq $job

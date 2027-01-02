@@ -192,3 +192,13 @@ HTTP 前缀为 `/conference/rooms`。会议权限前缀为 `conference:room:`。
 | `POST` / `DELETE /product-review/{id}/like` | 对通过审核的评价点赞、取消，返回更新后的总数；同一买家重复调用幂等。 |
 
 [Mall.ps1](../scripts/acceptance/Mall.ps1) 验证买家下单和履约，[MallAdmin.ps1](../scripts/acceptance/MallAdmin.ps1) 验证员工端及分账。仅模拟支付，不连接真实支付或物流服务。服务已运行时可执行 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module Mall` 或 `pwsh -NoProfile -File ./scripts/Test-All.ps1 -Module 'ERP,Inventory'` 单独复查。
+
+## Chronos 4.3 业务闭环查询
+
+- `GET /erp/qms/trace/{code}` (`erp:qms:view`) 按检验号、工单号、批号、采购行或采购单号返回 `inspections,dispositions,receipts,jobs,movements,links,state`。
+- `GET /erp/mfg/trace/{jobId}` (`erp:mfg:jobs`) 返回 `job,inspections,reports,movements,charges,costs,vouchers,links,pendingSources,state`。
+- `GET /erp/accounting/sources/production/{jobId}` 允许 `erp:accounting:cost` 或 `erp:mfg:jobs`，返回同一工单的财务来源证据。
+- 验收网关同时提供 `/api/v1/erp/qms/trace/{code}`、`/api/v1/erp/mfg/trace/{jobId}` 和 `/api/v1/erp/accounting/sources/production/{jobId}` 版本化入口；它们映射到相同的只读查询，旧 `/api/erp/...` 入口保持兼容。
+- 工作台接口保留旧的 `quality/jobs/...` 标量，并按权限增加 `qualitySummary,costSummary,traceSummary,qualityItems,costItems,workItems`。
+
+追溯接口只使用已持久化的业务编号和外键，不做模糊匹配；没有对应权限时不返回该域的聚合项。

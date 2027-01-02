@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -175,10 +176,16 @@ class WorkflowControllerTest {
     }
 
     @Test
-    void unimplementedRemindersFailExplicitly() throws Exception {
-        doThrow(new UnsupportedOperationException("Task reminder delivery is not implemented"))
-                .when(workflowTaskService).cancelTaskReminder("task-1");
+    void remindersCanBeCreatedAndCancelled() throws Exception {
+        mvc.perform(post("/workflow/task/task-1/reminder")
+                        .param("reminderTime", "2099-01-01T00:00:00Z")
+                        .param("reminderType", "Review before SLA")
+                        .param("userId", "alice"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        verify(workflowTaskService).setTaskReminder(eq("task-1"), any(Date.class), eq("Review before SLA"));
+
         mvc.perform(delete("/workflow/task/task-1/reminder").param("userId", "alice"))
-                .andExpect(status().isNotImplemented()).andExpect(jsonPath("$.success").value(false));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+        verify(workflowTaskService).cancelTaskReminder("task-1");
     }
 }

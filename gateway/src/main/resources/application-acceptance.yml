@@ -15,6 +15,11 @@ spring:
         - id: conference
           uri: ${ADMIN_BASE_URL:http://127.0.0.1:18085}
           predicates: [Path=/api/conference/**]
+        - id: admin-v1
+          uri: ${ADMIN_BASE_URL:http://127.0.0.1:18085}
+          predicates:
+            - Path=/api/v1/erp/**
+          filters: [StripPrefix=2]
         - id: admin
           uri: ${ADMIN_BASE_URL:http://127.0.0.1:18085}
           predicates:
